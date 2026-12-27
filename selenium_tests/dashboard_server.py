@@ -220,7 +220,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -233,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         try:
-            if path in ("/", "/dashboard.html"):
+            if path in ("/", "/dashboard", "/dashboard.html", "/index.html", "/new"):
                 if not DASHBOARD.exists():
                     report_viewer.build()
                 self._send(200, DASHBOARD.read_text(encoding="utf-8"),

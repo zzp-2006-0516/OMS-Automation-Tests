@@ -18,8 +18,8 @@ HEADLESS = os.environ.get("UI_HEADLESS", "1") not in ("0", "false", "False")
 WINDOW_W, WINDOW_H = 1440, 900
 # 极速模式：比「原速」更快，压缩测试脚本内置等待与显式等待时间
 TURBO = os.environ.get("UI_TURBO", "0") in ("1", "true", "True", "yes")
-IMPLICIT_WAIT = 3 if TURBO else 10       # 隐式等待（秒）
-EXPLICIT_WAIT = 8 if TURBO else 15       # 显式等待（秒）
+IMPLICIT_WAIT = 5 if TURBO else 10       # 隐式等待（秒）
+EXPLICIT_WAIT = 12 if TURBO else 15      # 显式等待（秒）
 # 演示节奏：每个关键操作后的停顿秒数（0=原速，0.8=慢速，1.6=更慢，2.5=超慢）
 # 负值（UI_STEP_DELAY=-1）表示极速模式，由 conftest 压缩脚本内置 sleep
 # 仅影响看板可视化测试，便于观察浏览器中的每一步操作

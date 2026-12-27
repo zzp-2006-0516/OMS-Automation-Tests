@@ -123,6 +123,16 @@ pre.log.show{display:block}
 .allure-newtab:hover{text-decoration:none;color:#0d47a1}
 .auto-open{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#52606d;cursor:pointer;user-select:none}
 .auto-open input{accent-color:#1565c0;cursor:pointer}
+.ver{font-size:11px;color:#1565c0;background:#e8f1fd;padding:1px 6px;border-radius:4px;margin-left:6px}
+.allure-modal{position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:none;flex-direction:column}
+.allure-modal.show{display:flex}
+.allure-modal-bar{height:48px;background:#1e293b;color:#fff;display:flex;align-items:center;
+ gap:12px;padding:0 16px;font-size:14px;font-weight:600;flex:none}
+.allure-modal-bar a{color:#93c5fd;font-size:12px;text-decoration:none;padding:5px 10px;border:1px solid #475569;border-radius:6px}
+.allure-modal-bar a:hover{background:#334155}
+.allure-modal-bar .close{margin-left:auto;cursor:pointer;background:#c62828;border:none;color:#fff;
+ font:inherit;font-size:13px;padding:6px 14px;border-radius:6px}
+.allure-modal iframe{flex:1;width:100%;border:0;background:#fff}
 .speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d;flex-wrap:wrap}
 .speed select{font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid #d2d9e3;
  border-radius:7px;background:#fff;color:#1f2933;cursor:pointer}
@@ -148,7 +158,7 @@ a{color:#1565c0;text-decoration:none}
 </style></head><body>
 <div class="wrap">
   <h1>自动化测试可视化看板</h1>
-  <div class="sub">Selenium + PO 模式 · 数据驱动 · 结果生成时间 <span id="generated">__GENERATED__</span></div>
+  <div class="sub">Selenium + PO 模式 · 数据驱动 · 结果生成时间 <span id="generated">__GENERATED__</span><span class="ver">v3 · 自动打开详细报告</span></div>
 
   <div class="panel">
     <div class="panel-head">
@@ -197,6 +207,14 @@ a{color:#1565c0;text-decoration:none}
     <tbody id="cases"></tbody></table>
   </div>
 </div>
+<div class="allure-modal" id="allure-modal">
+  <div class="allure-modal-bar">
+    <span>Allure 详细报告（中文）</span>
+    <a id="allure-standalone" href="allure-report/index.html" target="_blank" rel="noopener">在新标签页打开 ↗</a>
+    <button class="close" id="allure-close" type="button">关闭 ✕</button>
+  </div>
+  <iframe id="allure-frame" title="Allure 详细报告"></iframe>
+</div>
 <script>
 const MODULES = __MODULES__;
 let DATA = __DATA__;
@@ -207,27 +225,39 @@ let serverOK = false, timer = null, reconnectTimer = null;
 function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
+let ALLURE_URL = 'allure-report/index.html';
 function syncAllureLink(d){
   const link = document.getElementById('allure-link');
   const tab = document.getElementById('allure-newtab');
+  const standalone = document.getElementById('allure-standalone');
   const sub = document.getElementById('allure-sub');
   // 本地服务 / 静态预览 / GitHub Pages 均指向可访问的绝对 Allure 地址
   const base = (location.protocol === 'http:' || location.protocol === 'https:')
     ? API : '';
-  const url = base ? base + '/allure-report/index.html' : 'allure-report/index.html';
-  link.href = url;
-  tab.href = url;
+  ALLURE_URL = base ? base + '/allure-report/index.html' : 'allure-report/index.html';
+  link.href = ALLURE_URL;
+  tab.href = ALLURE_URL;
+  standalone.href = ALLURE_URL;
   if(d && d.total){
     sub.textContent = d.total + ' 用例 · 通过 ' + d.passed + ' · 中文详细报告 ↗';
   }
 }
 
 function openAllure(e){
-  e.preventDefault();
-  const url = document.getElementById('allure-link').href;
-  // 内嵌预览面板会拦截 target=_blank，使用当前窗口跳转确保一定能打开
-  window.location.assign(url);
+  if(e) e.preventDefault();
+  const modal = document.getElementById('allure-modal');
+  const frame = document.getElementById('allure-frame');
+  // 使用内嵌全屏窗口展示，避免预览面板拦截新标签或页面跳转
+  frame.src = ALLURE_URL + '?t=' + Date.now();
+  modal.classList.add('show');
 }
+function closeAllure(){
+  document.getElementById('allure-modal').classList.remove('show');
+  document.getElementById('allure-frame').src = 'about:blank';
+}
+window.addEventListener('message', e => {
+  if(e.data && e.data.type === 'closeAllure') closeAllure();
+});
 
 function render(d){
   DATA = d;
@@ -340,7 +370,7 @@ function watchStatus(){
           setStatus(cls === 'stopped'
             ? '测试已停止，正在自动打开 Allure 详细报告…'
             : '测试完成，正在自动打开 Allure 详细报告…', cls);
-          setTimeout(() => window.location.assign(document.getElementById('allure-link').href), 900);
+          setTimeout(openAllure, 900);
         }
       }
     }catch(e){
@@ -377,6 +407,10 @@ async function run(mods){
   initButtons();
   document.getElementById('stop-btn').addEventListener('click', stopRun);
   document.getElementById('allure-link').addEventListener('click', openAllure);
+  document.getElementById('allure-close').addEventListener('click', closeAllure);
+  document.getElementById('allure-modal').addEventListener('click', e => {
+    if(e.target.id === 'allure-modal') closeAllure();
+  });
   if(await probeServer()){
     buttons(true);
     try{

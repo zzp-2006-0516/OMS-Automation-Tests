@@ -171,6 +171,7 @@ def main():
         # 右上角增加「返回测试看板」快捷入口
         if 'id="back-dashboard"' not in h:
             back = ('<a id="back-dashboard" href="../dashboard.html" '
+                    'onclick="if(window.parent!==window){window.parent.postMessage({type:\'closeAllure\'},\'*\');return false;}" '
                     'style="position:fixed;right:16px;top:12px;z-index:9999;'
                     'padding:6px 12px;border-radius:7px;background:#1565c0;color:#fff;'
                     'font:600 12px/1.4 sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.15)">'

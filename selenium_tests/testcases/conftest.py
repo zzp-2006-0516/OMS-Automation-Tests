@@ -19,11 +19,11 @@ if TURBO:
 
     def _fast_sleep(seconds):
         if seconds and seconds >= 0.1:
-            return _orig_sleep(max(0.03, seconds * 0.25))
+            return _orig_sleep(max(0.1, seconds * 0.5))
         return _orig_sleep(seconds)
 
     time.sleep = _fast_sleep
-    log.info("[极速模式] 已启用：内置等待压缩至 25%，比原速更快")
+    log.info("[极速模式] 已启用：内置等待压缩至 50%，比原速更快")
 
 
 @pytest.fixture(scope="session", autouse=True)

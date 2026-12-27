@@ -121,6 +121,8 @@ pre.log.show{display:block}
 .allure-sub{font-size:11px;font-weight:400;color:#cfe0f7}
 .allure-newtab{font-size:12px;color:#1565c0;text-decoration:none;border-bottom:1px dashed #90b4e6}
 .allure-newtab:hover{text-decoration:none;color:#0d47a1}
+.auto-open{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#52606d;cursor:pointer;user-select:none}
+.auto-open input{accent-color:#1565c0;cursor:pointer}
 .speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d;flex-wrap:wrap}
 .speed select{font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid #d2d9e3;
  border-radius:7px;background:#fff;color:#1f2933;cursor:pointer}
@@ -171,6 +173,7 @@ a{color:#1565c0;text-decoration:none}
         <option value="2.5">超慢（教学演示）</option>
       </select>
       <span class="speed-hint">控制浏览器每次点击/输入后的停顿时间</span>
+      <label class="auto-open"><input type="checkbox" id="auto-open" checked>完成后自动打开详细报告</label>
       <button class="stop-btn" id="stop-btn" disabled>■ 中途停止</button>
     </div>
     <div class="run-grid" id="run-grid"></div>
@@ -333,6 +336,12 @@ function watchStatus(){
           : '测试结束（退出码 ' + job.returncode + '）· ' + (job.finished || '') + '，统计已刷新';
         setStatus(text, cls);
         await refresh();
+        if(document.getElementById('auto-open').checked){
+          setStatus(cls === 'stopped'
+            ? '测试已停止，正在自动打开 Allure 详细报告…'
+            : '测试完成，正在自动打开 Allure 详细报告…', cls);
+          setTimeout(() => window.location.assign(document.getElementById('allure-link').href), 900);
+        }
       }
     }catch(e){
       clearInterval(timer); timer = null;

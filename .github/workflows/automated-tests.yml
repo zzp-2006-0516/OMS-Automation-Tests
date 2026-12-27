@@ -6,6 +6,10 @@ name: OMS 自动化测试（GitHub Actions 持续集成）
 # 说明：前后端服务由测试框架的 conftest.py -> server_manager.py 自动拉起，
 #       与本地 python run.py all 执行路径保持一致，避免环境差异。
 # 产物：中文 Allure 报告 + 可视化测试看板 dashboard.html，并自动发布到 GitHub Pages。
+# 邮件通知：测试结束后（无论成败）自动发送中文测试报告邮件，需在
+#   Settings -> Secrets and variables -> Actions 中配置 5 个 Secrets：
+#   SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD（邮箱授权码）/ MAIL_TO
+#   未配置时脚本打印提示并跳过，不影响构建结果。
 on:
   push:
     branches: [main, master]
@@ -19,7 +23,7 @@ concurrency:
 
 jobs:
   ui-tests:
-    name: Selenium UI 自动化测试（9 大模块 / 88 用例）
+    name: Selenium UI 自动化测试（10 模块 / 108 用例）
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -118,6 +122,21 @@ jobs:
           name: ci-logs
           path: selenium_tests/logs
           retention-days: 14
+
+      - name: 发送中文测试报告邮件
+        if: always()
+        working-directory: selenium_tests
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.SMTP_USER }}
+          REPORT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/allure-report/index.html
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/index.html
+          MAIL_SUBJECT_PREFIX: 商品订单管理系统 · 自动化测试 CI 报告
+        run: python send_report.py
 
   deploy-dashboard:
     name: 发布测试看板到 GitHub Pages

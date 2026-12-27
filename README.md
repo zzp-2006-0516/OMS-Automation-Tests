@@ -584,3 +584,52 @@ python run.py all --report   # 跑全部 88 条用例并生成报告
 | 报表分析 | 6 | 等价类-有效（四项指标/分布）、场景法（总览分项）、业务联动（出入库影响报表指标） |
 
 全部复用既有 `BasePage`、`WarehousePage/ReportPage/InboundPage/OutboundPage`、YAML 数据驱动、日志与 Allure，异步渲染统一用轮询等待而非固定睡眠，避免极速档偶发失败。运行 `python run.py 10` 可单独执行；全量用例由 88 条增至 108 条。
+
+### 14.5 持续集成邮件通知（测试结束自动发测试报告）
+
+CI 流水线在测试结束后（无论成功或失败）自动发送一封**中文测试报告邮件**，实现「代码提交 → 自动测试 → 结果主动送达」的持续集成闭环。邮件内容包括：通过/失败结论、用例总数/通过/失败/通过率四张汇总卡、10 个模块的执行情况表、失败用例明细、构建信息（仓库、分支、提交、构建号、触发人、耗时）、Allure 详细报告与可视化看板入口，并附上自包含的 `自动化测试可视化看板.html` 附件（收件人无需部署环境，浏览器直接打开即可看全部用例明细）。
+
+实现为纯标准库模块 `selenium_tests/common/report_mailer.py` + 入口 `selenium_tests/send_report.py`，本地、GitHub Actions、Jenkins 三处复用同一份代码，无需新增 pip 依赖；凭据全部走环境变量 / CI Secrets，不写入仓库。
+
+**1) 准备发件邮箱（以 QQ 邮箱为例，约 2 分钟）**
+
+1. 登录 QQ 邮箱网页版 →「设置 → 账号」→ 找到「POP3/IMAP/SMTP…服务」，开启「IMAP/SMTP服务」；
+2. 按提示用手机发短信验证，得到一串 **16 位授权码**（不是 QQ 登录密码）；
+3. 常用 SMTP 参数：`smtp.qq.com` / `465` / SSL；163 邮箱为 `smtp.163.com` / `465`；Gmail 为 `smtp.gmail.com` / `587` + `SMTP_STARTTLS=1`（需应用专用密码）。
+
+**2) GitHub Actions（推荐，与已完成的两套 CI 配置一致）**
+
+进入仓库 **Settings → Secrets and variables → Actions → New repository secret**，添加 5 个 Secrets：
+
+| Secret | 示例值 | 说明 |
+|---|---|---|
+| `SMTP_HOST` | `smtp.qq.com` | SMTP 服务器 |
+| `SMTP_PORT` | `465` | 端口 |
+| `SMTP_USER` | `123456789@qq.com` | 发件邮箱 |
+| `SMTP_PASSWORD` | `abcdefghijklmnop` | 16 位**授权码** |
+| `MAIL_TO` | `teacher@xx.edu.cn,me@qq.com` | 收件人，多个用逗号分隔 |
+
+之后每次 push / PR / 手动 Run workflow，`.github/workflows/automated-tests.yml` 的「发送中文测试报告邮件」步骤（`if: always()`）都会发信，主题形如 `[通过 108/108] 商品订单管理系统 · 自动化测试 CI 报告`，正文报告链接自动指向 GitHub Pages 上的 Allure 报告与看板。**未配置 Secrets 时只打印提示并跳过，不会让构建变红。**
+
+**3) Jenkins**
+
+在「系统管理 → 系统配置 → 全局属性 → 环境变量」添加同名变量，`Jenkinsfile` 的 `post { always { … } }` 已加入 `python send_report.py`；也可用 `withCredentials` 绑定凭据后注入。邮件中的构建信息会自动识别为 Jenkins 并带上任务名、构建号、分支与构建日志链接。
+
+**4) 本地调试与答辩演示（不真的发信）**
+
+```bash
+cd selenium_tests
+python send_report.py --dry-run      # 只生成 reports/mail-preview.html 预览
+python send_report.py --to me@qq.com # 显式指定收件人后真实发送
+python run.py mail                   # 等价入口
+```
+
+真实发送前设置环境变量（PowerShell 示例）：
+
+```powershell
+$env:SMTP_HOST="smtp.qq.com"; $env:SMTP_PORT="465"
+$env:SMTP_USER="123456789@qq.com"; $env:SMTP_PASSWORD="16位授权码"
+$env:MAIL_TO="teacher@xx.edu.cn"; python send_report.py
+```
+
+> 答辩演示路径：`--dry-run` 生成的 HTML 预览即邮件正文效果；GitHub Actions 的 Actions 页面可展示「发送中文测试报告邮件」步骤日志；配合已发布的 GitHub Pages 报告地址，即可完整呈现「持续集成 + 结果通知」闭环。

@@ -6,7 +6,11 @@
   python run.py all               启动全部模块
   python run.py report            基于已有结果生成并打开 Allure 可视化报告
   python run.py all --report      跑完全部并生成报告
+  python run.py mail              发送测试报告邮件（配置见 README 14.5）
   python run.py serve             启动带「主动测试按钮」的可视化看板服务
+
+持续集成：在 GitHub Actions / Jenkins 环境下，跑完并生成报告后会自动发送
+中文测试报告邮件；本地需显式执行 `python run.py mail` 或设置 MAIL_ENABLED=1。
 """
 import sys
 import subprocess
@@ -64,6 +68,16 @@ def run_tests(keys, want_report=False):
     code = subprocess.call(cmd, cwd=str(ROOT))
     if want_report:
         generate_report()
+    # 持续集成环境下测试结束自动发送报告邮件（未配置 SMTP 时安全跳过）
+    try:
+        import os
+        if os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("JENKINS_URL") \
+                or os.environ.get("MAIL_ENABLED") == "1":
+            from common import report_mailer
+            ok, info = report_mailer.send()
+            print(f"[邮件] {info}")
+    except Exception as e:
+        print(f"[邮件] 通知跳过（不影响测试结果）：{e}")
     return code
 
 
@@ -197,6 +211,11 @@ def main():
         run_tests(list(MODULES.keys()), want_report)
     elif args[0] == "report":
         generate_report()
+    elif args[0] == "mail":
+        # 单独发送测试报告邮件；未配置 SMTP 时只生成预览并给出提示
+        from common import report_mailer
+        ok, info = report_mailer.send()
+        print(f"[邮件] {info}")
     elif args[0] == "serve":
         import dashboard_server
         dashboard_server.main(open_browser=True)

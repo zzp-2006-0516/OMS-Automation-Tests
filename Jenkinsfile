@@ -92,6 +92,14 @@ pipeline {
 
     post {
         always {
+            // 持续集成邮件通知：测试结束后发送中文测试报告（含 Allure/看板入口 + 看板附件）
+            // 在 Jenkins「系统管理 -> 系统配置 -> 全局属性 -> 环境变量」中按需配置：
+            //   SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD(邮箱授权码) / MAIL_TO
+            // 未配置时 send_report.py 会打印提示并跳过，不影响构建结果。
+            // 如使用凭据管理，可改为 withCredentials([usernamePassword(...)]) { ... }。
+            dir('selenium_tests') {
+                bat "${PYTHON} send_report.py || exit /b 0"
+            }
             // 归档报告与日志
             archiveArtifacts artifacts: 'selenium_tests/reports/**/*,selenium_tests/logs/*.log',
                              allowEmptyArchive: true

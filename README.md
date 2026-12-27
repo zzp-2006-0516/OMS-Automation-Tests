@@ -559,8 +559,10 @@ python run.py all --report   # 跑全部 88 条用例并生成报告
 
 1. **GitHub Actions**：`.github/workflows/automated-tests.yml`
    - 触发：push / PR 到 main、master 分支，或手动 Run workflow；
-   - Ubuntu 环境，Python 3.11 + Node 20 + Chrome/Chromedriver（headless）；
-   - 测试结束后无论成败均生成报告，并上传 `allure-report` 与 `allure-results` 为构建产物（保留 30 天）。
+   - Ubuntu 环境，Python 3.11 + Node 20 + Chrome（headless，Selenium Manager 自动匹配驱动）；
+   - 前后端服务由 `conftest.py → server_manager.py` 自动拉起，与本地 `run.py all` 执行路径一致；
+   - 测试结束后无论成败均生成中文 Allure 报告与可视化测试看板 `dashboard.html`，上传 `test-dashboard`、`allure-report`、`allure-results` 为构建产物（保留 30 天）；
+   - 主分支运行成功后自动通过 `deploy-dashboard` 任务将看板与报告发布到 **GitHub Pages**，可直接在线查看测试网页。
 
 2. **Jenkins**：`Jenkinsfile`
    - 声明式流水线，需 Jenkins 安装 Python 3.11+、Node 20+、Chrome、Allure 插件；

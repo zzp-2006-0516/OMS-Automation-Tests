@@ -2,12 +2,28 @@
 - session 级：确保前后端服务可用；
 - 函数级：每个用例重置种子数据 + 独立浏览器 + 失败自动截图并附到 Allure 报告。
 """
+import time
+
 import pytest
 import allure
 
+from config.config import TURBO
 from common.driver import create_driver
 from common.server_manager import ensure_servers, stop_servers, reset_seed
 from common.logger import log
+
+if TURBO:
+    # 极速模式：压缩测试脚本中已有的固定 sleep（如 0.5s -> 0.125s），
+    # 配合缩短的显式/隐式等待，实现比「原速」更快的整体执行速度。
+    _orig_sleep = time.sleep
+
+    def _fast_sleep(seconds):
+        if seconds and seconds >= 0.1:
+            return _orig_sleep(max(0.03, seconds * 0.25))
+        return _orig_sleep(seconds)
+
+    time.sleep = _fast_sleep
+    log.info("[极速模式] 已启用：内置等待压缩至 25%，比原速更快")
 
 
 @pytest.fixture(scope="session", autouse=True)

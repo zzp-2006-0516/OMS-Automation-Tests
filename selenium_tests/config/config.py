@@ -16,14 +16,18 @@ BACKEND_URL = "http://localhost:8000"
 BROWSER = os.environ.get("UI_BROWSER", "edge").lower()
 HEADLESS = os.environ.get("UI_HEADLESS", "1") not in ("0", "false", "False")
 WINDOW_W, WINDOW_H = 1440, 900
-IMPLICIT_WAIT = 10       # 隐式等待（秒）
-EXPLICIT_WAIT = 15       # 显式等待（秒）
-# 演示节奏：每个关键操作后的停顿秒数（0=原速，0.8=慢速，1.6=更慢）
+# 极速模式：比「原速」更快，压缩测试脚本内置等待与显式等待时间
+TURBO = os.environ.get("UI_TURBO", "0") in ("1", "true", "True", "yes")
+IMPLICIT_WAIT = 3 if TURBO else 10       # 隐式等待（秒）
+EXPLICIT_WAIT = 8 if TURBO else 15       # 显式等待（秒）
+# 演示节奏：每个关键操作后的停顿秒数（0=原速，0.8=慢速，1.6=更慢，2.5=超慢）
+# 负值（UI_STEP_DELAY=-1）表示极速模式，由 conftest 压缩脚本内置 sleep
 # 仅影响看板可视化测试，便于观察浏览器中的每一步操作
 try:
-    STEP_DELAY = max(0.0, float(os.environ.get("UI_STEP_DELAY", "0")))
+    _raw_delay = float(os.environ.get("UI_STEP_DELAY", "0"))
 except ValueError:
-    STEP_DELAY = 0.0
+    _raw_delay = 0.0
+STEP_DELAY = 0.0 if TURBO else max(0.0, _raw_delay)
 
 # 报告 / 日志目录
 REPORT_DIR = BASE_DIR / "reports"

@@ -12,6 +12,7 @@
   GET  /api/results          最新 Allure 结果汇总
   GET  /api/status           运行状态 + 实时日志
   POST /api/run              启动指定模块（或 all）的测试
+  POST /api/stop             中途终止正在运行的测试进程
   GET  /allure-report/...    Allure 报告静态资源
   GET  /allure-results/...   附件（失败截图等）
 
@@ -20,6 +21,7 @@
 import json
 import mimetypes
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -46,6 +48,9 @@ _state = {
     "running": False,
     "job": None,          # {modules, started, finished, returncode}
     "log": deque(maxlen=400),
+    "proc": None,         # 当前 pytest 子进程
+    "stop_requested": False,
+    "stopping": False,
 }
 
 
@@ -97,6 +102,9 @@ def _execute(keys, delay=0.0):
             _state["job"] = {"modules": "依赖自检", "started": now,
                              "finished": now, "returncode": -1}
             _state["running"] = False
+            _state["proc"] = None
+            _state["stop_requested"] = False
+            _state["stopping"] = False
         _log("[环境错误] 当前 Python 缺少测试依赖：" + ", ".join(missing))
         _log("[环境错误] 解释器：" + sys.executable)
         _log(">>> 请在 selenium_tests 目录执行：python -m pip install -r requirements.txt，然后重启看板服务")
@@ -104,32 +112,55 @@ def _execute(keys, delay=0.0):
     files = [MODULES[k]["file"] for k in keys if k in MODULES]
     targets = [f"testcases/{f}" for f in files]
     label = "全部模块" if len(keys) == len(MODULES) else "、".join(MODULES[k]["name"] for k in keys)
+    turbo = delay < 0
     _clear_results()
     with _state_lock:
         _state["job"] = {"modules": label, "started": datetime.now().strftime("%H:%M:%S"),
                          "finished": "", "returncode": None}
         _state["log"].clear()
+        _state["proc"] = None
+        _state["stop_requested"] = False
+        _state["stopping"] = False
     entries = [MODULES[k]["entry"] for k in keys if k in MODULES]
     _log(f">>> 开始测试：{label}")
     _log(f">>> 启动可见浏览器，进入界面：{', '.join(entries)}")
-    _log(f">>> 演示节奏：{'原速' if delay <= 0 else f'每步停顿 {delay:g} 秒'}")
+    pace = "极速（压缩内置等待，比原速更快）" if turbo else (
+        "原速" if delay == 0 else f"每步停顿 {delay:g} 秒")
+    _log(f">>> 演示节奏：{pace}")
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     # 看板按钮触发时以有界面模式运行，浏览器会被打开并进入对应模块页面
     env["UI_HEADLESS"] = "0"
-    env["UI_STEP_DELAY"] = str(delay)
+    env["UI_TURBO"] = "1" if turbo else "0"
+    env["UI_STEP_DELAY"] = "0" if turbo else str(delay)
     cmd = [sys.executable, "-u", "-m", "pytest", *targets,
            f"--alluredir={RESULTS}", "-v"]
+    proc = None
     try:
-        proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                errors="replace", bufsize=1)
+        popen_kwargs = dict(cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                            errors="replace", bufsize=1)
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+        proc = subprocess.Popen(cmd, **popen_kwargs)
+        with _state_lock:
+            _state["proc"] = proc
         for line in proc.stdout:
             _log(line)
         code = proc.wait()
     except Exception as e:
         _log(f"[启动失败] {e}")
         code = -1
+    finally:
+        with _state_lock:
+            _state["proc"] = None
+    with _state_lock:
+        stopped = _state["stop_requested"]
+    if stopped:
+        code = -2
+        _log(">>> 测试已由用户手动停止（中途终止）")
     _log(f">>> 测试结束，退出码 {code}，正在生成可视化报告 …")
     _generate_report()
     with _state_lock:
@@ -137,7 +168,39 @@ def _execute(keys, delay=0.0):
             _state["job"]["finished"] = datetime.now().strftime("%H:%M:%S")
             _state["job"]["returncode"] = code
         _state["running"] = False
+        _state["stopping"] = False
     _log(">>> 报告已更新，可刷新页面查看最新结果")
+
+
+def _stop_current():
+    """中途终止当前 pytest 进程及其浏览器子进程。"""
+    with _state_lock:
+        proc = _state.get("proc")
+        if not proc or proc.poll() is not None:
+            return False, "当前没有正在运行的测试进程"
+        _state["stop_requested"] = True
+        _state["stopping"] = True
+    _log(">>> 收到停止指令，正在终止测试进程及浏览器 …")
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=15)
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+    except Exception as e:
+        _log(f"[停止警告] {e}")
+    try:
+        proc.wait(timeout=10)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+    return True, "已发送停止指令，正在收尾并更新报告"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -186,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
                 with _state_lock:
                     self._send(200, {"running": _state["running"],
                                      "job": _state["job"],
+                                     "stopping": _state["stopping"],
+                                     "stop_requested": _state["stop_requested"],
                                      "log": list(_state["log"])})
                 return
             # 静态文件：Allure 报告与结果附件
@@ -214,6 +279,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/api/stop":
+            stopped, message = _stop_current()
+            self._send(200, {"stopped": stopped, "message": message})
+            return
         if parsed.path != "/api/run":
             self._send(404, {"error": "未知接口"})
             return
@@ -237,11 +306,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             _state["running"] = True
         try:
-            delay = max(0.0, float(payload.get("delay", 0.8)))
+            delay = float(payload.get("delay", 0.8))
         except (TypeError, ValueError):
             delay = 0.8
+        turbo = delay < 0
+        if turbo:
+            delay = -1.0
         threading.Thread(target=_execute, args=(keys, delay), daemon=True).start()
-        self._send(200, {"started": True, "modules": keys, "delay": delay})
+        self._send(200, {"started": True, "modules": keys,
+                         "delay": delay, "turbo": turbo})
 
 
 def main(open_browser=False, port=PORT):

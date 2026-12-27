@@ -108,15 +108,20 @@ h1{font-size:26px;margin-bottom:4px}
 .status.running{background:#e8f1fd;color:#0d47a1}
 .status.done{background:#e8f5e9;color:#2e7d32}
 .status.error{background:#ffebee;color:#c62828}
+.status.stopped{background:#fff8e1;color:#b45309}
 pre.log{margin-top:10px;max-height:210px;overflow:auto;background:#1e2430;color:#d7e2f0;border-radius:8px;
  padding:12px;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all;display:none}
 pre.log.show{display:block}
 .tools{font-size:13px;color:#52606d;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .tools a{color:#1565c0;text-decoration:none}
-.speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d}
+.speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d;flex-wrap:wrap}
 .speed select{font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid #d2d9e3;
  border-radius:7px;background:#fff;color:#1f2933;cursor:pointer}
-.speed-hint{color:#7b8794;font-size:12px}
+.speed-hint{color:#7b8794;font-size:12px;flex:1}
+.stop-btn{font-family:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:7px;
+ border:1px solid #c62828;background:#c62828;color:#fff;cursor:pointer;transition:.15s}
+.stop-btn:hover:not(:disabled){background:#a61c1c;border-color:#a61c1c}
+.stop-btn:disabled{opacity:.45;cursor:not-allowed;background:#e57373;border-color:#e57373}
 .tools a:hover{text-decoration:underline}
 .mod{margin-bottom:14px}
 .mod-head{display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px}
@@ -147,12 +152,14 @@ a{color:#1565c0;text-decoration:none}
     <div class="speed">
       <label for="speed">演示节奏：</label>
       <select id="speed">
+        <option value="-1">极速（比原速更快）</option>
         <option value="0">原速（最快）</option>
         <option value="0.8" selected>慢速（推荐，看得清）</option>
         <option value="1.6">更慢（逐步演示）</option>
         <option value="2.5">超慢（教学演示）</option>
       </select>
       <span class="speed-hint">控制浏览器每次点击/输入后的停顿时间</span>
+      <button class="stop-btn" id="stop-btn" disabled>■ 中途停止</button>
     </div>
     <div class="run-grid" id="run-grid"></div>
     <div class="status" id="status"></div>
@@ -218,6 +225,21 @@ function setStatus(text, kind){
 }
 function buttons(enabled){
   document.querySelectorAll('.run-btn').forEach(b => b.disabled = !enabled);
+  document.getElementById('stop-btn').disabled = enabled || !serverOK;
+}
+async function stopRun(){
+  const btn = document.getElementById('stop-btn');
+  btn.disabled = true;
+  setStatus('正在停止测试…', 'running');
+  try{
+    const r = await fetch(API + '/api/stop', {method:'POST'});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error || '停止失败');
+    if(!d.stopped) setStatus(d.message || '当前没有运行中的测试', 'stopped');
+  }catch(e){
+    setStatus('停止请求失败：' + e.message, 'error');
+    btn.disabled = false;
+  }
 }
 function initButtons(){
   document.getElementById('run-grid').innerHTML =
@@ -248,7 +270,7 @@ async function run(mods){
     });
     const data = await r.json();
     if(!r.ok) throw new Error(data.error || '启动失败');
-    setStatus('测试中，日志实时更新…', 'running');
+    setStatus('测试中，日志实时更新…（可点击「中途停止」随时终止）', 'running');
     if(timer) clearInterval(timer);
     timer = setInterval(async () => {
       try{
@@ -258,9 +280,12 @@ async function run(mods){
         if(!s.running){
           clearInterval(timer); timer = null; buttons(true);
           const job = s.job || {};
-          const cls = job.returncode === 0 ? 'done' : 'error';
-          setStatus('测试结束（退出码 ' + job.returncode + '）· ' + (job.finished || '') +
-            '，统计已刷新', cls);
+          const cls = job.returncode === -2 || s.stop_requested ? 'stopped'
+            : (job.returncode === 0 ? 'done' : 'error');
+          const text = cls === 'stopped'
+            ? '已手动停止（中途终止）· ' + (job.finished || '') + '，已生成当前结果'
+            : '测试结束（退出码 ' + job.returncode + '）· ' + (job.finished || '') + '，统计已刷新';
+          setStatus(text, cls);
           await refresh();
         }
       }catch(e){
@@ -276,6 +301,7 @@ async function run(mods){
 (async function(){
   render(DATA);
   initButtons();
+  document.getElementById('stop-btn').addEventListener('click', stopRun);
   try{
     const r = await fetch(API + '/api/modules', {cache:'no-store'});
     if(r.ok){

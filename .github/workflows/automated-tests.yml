@@ -134,7 +134,7 @@ jobs:
           MAIL_TO: ${{ secrets.MAIL_TO }}
           MAIL_FROM: ${{ secrets.SMTP_USER }}
           REPORT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/allure-report/index.html
-          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/index.html
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dashboard.html
           MAIL_SUBJECT_PREFIX: 商品订单管理系统 · 自动化测试 CI 报告
         run: python send_report.py
 
@@ -165,6 +165,18 @@ jobs:
         with:
           name: allure-results
           path: pages/allure-results
+      - name: 生成 Pages 入口首页
+        run: |
+          cat > pages/index.html <<'EOF'
+          <!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">
+          <meta http-equiv="refresh" content="0;url=dashboard.html">
+          <title>商品订单管理系统 · 自动化测试</title></head>
+          <body style="font-family:'Microsoft YaHei',sans-serif;padding:40px">
+          <h2>商品订单管理系统 · 自动化测试</h2>
+          <p><a href="dashboard.html">可视化测试看板</a> ·
+             <a href="allure-report/index.html">Allure 详细报告</a></p>
+          </body></html>
+          EOF
       - name: 打包 Pages 站点
         uses: actions/upload-pages-artifact@v3
         with:

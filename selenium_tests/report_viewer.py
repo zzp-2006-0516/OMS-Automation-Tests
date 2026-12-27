@@ -132,7 +132,8 @@ pre.log.show{display:block}
 .allure-modal-bar a:hover{background:#334155}
 .allure-modal-bar .close{margin-left:auto;cursor:pointer;background:#c62828;border:none;color:#fff;
  font:inherit;font-size:13px;padding:6px 14px;border-radius:6px}
-.allure-modal iframe{flex:1;width:100%;border:0;background:#fff}
+.allure-modal iframe{flex:1;width:100%;height:100%;border:0;background:#fff}
+.allure-modal-note{font-size:11px;color:#fca5a5;margin-left:12px}
 .speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d;flex-wrap:wrap}
 .speed select{font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid #d2d9e3;
  border-radius:7px;background:#fff;color:#1f2933;cursor:pointer}
@@ -210,10 +211,13 @@ a{color:#1565c0;text-decoration:none}
 <div class="allure-modal" id="allure-modal">
   <div class="allure-modal-bar">
     <span>Allure 详细报告（中文）</span>
+    <span class="allure-modal-note" id="allure-modal-note"></span>
     <a id="allure-standalone" href="allure-report/index.html" target="_blank" rel="noopener">在新标签页打开 ↗</a>
     <button class="close" id="allure-close" type="button">关闭 ✕</button>
   </div>
-  <iframe id="allure-frame" title="Allure 详细报告"></iframe>
+  <div id="allure-frame-host" style="flex:1;display:flex;min-height:0">
+    <iframe id="allure-frame" title="Allure 详细报告"></iframe>
+  </div>
 </div>
 <script>
 const MODULES = __MODULES__;
@@ -243,17 +247,43 @@ function syncAllureLink(d){
   }
 }
 
+let allureOpenTimer = null;
 function openAllure(e){
   if(e) e.preventDefault();
   const modal = document.getElementById('allure-modal');
-  const frame = document.getElementById('allure-frame');
-  // 使用内嵌全屏窗口展示，避免预览面板拦截新标签或页面跳转
+  const host = document.getElementById('allure-frame-host');
+  // 关键点：内嵌预览面板在 iframe 被置为 about:blank 后会失效，二次设置 src 不再渲染。
+  // 因此每次打开都销毁旧 iframe、创建一个全新元素，保证重复打开/关闭始终有效。
+  const old = document.getElementById('allure-frame');
+  if(old) old.remove();
+  const frame = document.createElement('iframe');
+  frame.id = 'allure-frame';
+  frame.title = 'Allure 详细报告';
+  host.appendChild(frame);
+  const note = document.getElementById('allure-modal-note');
+  if(note) note.textContent = '';
+  setStatus('正在打开 Allure 详细报告…', 'running');
+  frame.onload = () => {
+    frame.dataset.loaded = '1';
+    setStatus('Allure 详细报告已打开，点右上角「关闭 ✕」或报告内「← 返回测试看板」返回', 'done');
+  };
   frame.src = ALLURE_URL + '?t=' + Date.now();
   modal.classList.add('show');
+  // 兜底：面板若仍未渲染 iframe，给出明确可点击的替代入口
+  clearTimeout(allureOpenTimer);
+  allureOpenTimer = setTimeout(() => {
+    if(frame.isConnected && !frame.dataset.loaded && note){
+      note.textContent = '加载较慢？点右上角「在新标签页打开 ↗」';
+      setStatus('报告加载较慢，可点弹窗右上角「在新标签页打开 ↗」', 'error');
+    }
+  }, 5000);
 }
 function closeAllure(){
+  clearTimeout(allureOpenTimer);
+  // 只隐藏弹窗，不把 iframe 置为 about:blank，避免内嵌面板的 iframe 上下文被销毁
   document.getElementById('allure-modal').classList.remove('show');
-  document.getElementById('allure-frame').src = 'about:blank';
+  const note = document.getElementById('allure-modal-note');
+  if(note) note.textContent = '';
 }
 window.addEventListener('message', e => {
   if(e.data && e.data.type === 'closeAllure') closeAllure();

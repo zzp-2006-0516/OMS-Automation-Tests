@@ -119,6 +119,8 @@ pre.log.show{display:block}
 .allure-link:hover{background:#0d47a1;border-color:#0d47a1;text-decoration:none!important}
 .allure-badge{font-size:10px;letter-spacing:.5px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.22)}
 .allure-sub{font-size:11px;font-weight:400;color:#cfe0f7}
+.allure-newtab{font-size:12px;color:#1565c0;text-decoration:none;border-bottom:1px dashed #90b4e6}
+.allure-newtab:hover{text-decoration:none;color:#0d47a1}
 .speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d;flex-wrap:wrap}
 .speed select{font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid #d2d9e3;
  border-radius:7px;background:#fff;color:#1f2933;cursor:pointer}
@@ -150,11 +152,12 @@ a{color:#1565c0;text-decoration:none}
     <div class="panel-head">
       <h2>主动测试 · 按模块启动</h2>
       <div class="tools">
-        <a class="allure-link" id="allure-link" href="allure-report/index.html" target="_blank" rel="noopener">
+        <a class="allure-link" id="allure-link" href="allure-report/index.html" title="点击查看中文 Allure 详细报告">
           <span class="allure-badge">ALLURE</span>
           <span>查看 Allure 详细报告</span>
           <span class="allure-sub" id="allure-sub">中文详细报告 ↗</span>
         </a>
+        <a class="allure-newtab" id="allure-newtab" href="allure-report/index.html" target="_blank" rel="noopener">新标签打开 ↗</a>
         <span id="server-tip">正在检测本地服务…</span>
       </div>
     </div>
@@ -203,14 +206,24 @@ function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
 
 function syncAllureLink(d){
   const link = document.getElementById('allure-link');
+  const tab = document.getElementById('allure-newtab');
   const sub = document.getElementById('allure-sub');
   // 本地服务 / 静态预览 / GitHub Pages 均指向可访问的绝对 Allure 地址
   const base = (location.protocol === 'http:' || location.protocol === 'https:')
     ? API : '';
-  link.href = base ? base + '/allure-report/index.html' : 'allure-report/index.html';
+  const url = base ? base + '/allure-report/index.html' : 'allure-report/index.html';
+  link.href = url;
+  tab.href = url;
   if(d && d.total){
     sub.textContent = d.total + ' 用例 · 通过 ' + d.passed + ' · 中文详细报告 ↗';
   }
+}
+
+function openAllure(e){
+  e.preventDefault();
+  const url = document.getElementById('allure-link').href;
+  // 内嵌预览面板会拦截 target=_blank，使用当前窗口跳转确保一定能打开
+  window.location.assign(url);
 }
 
 function render(d){
@@ -354,6 +367,7 @@ async function run(mods){
   render(DATA);
   initButtons();
   document.getElementById('stop-btn').addEventListener('click', stopRun);
+  document.getElementById('allure-link').addEventListener('click', openAllure);
   if(await probeServer()){
     buttons(true);
     try{

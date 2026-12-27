@@ -168,8 +168,16 @@ def main():
         # 移除 Google Analytics 外链，避免内网/离线环境下报告加载卡顿
         h = re.sub(r'\s*<script async src="https://www\.googletagmanager\.com/[^"]*"></script>', "", h)
         h = re.sub(r'\s*<script>\s*window\.dataLayer[\s\S]*?</script>', "", h)
+        # 右上角增加「返回测试看板」快捷入口
+        if 'id="back-dashboard"' not in h:
+            back = ('<a id="back-dashboard" href="../dashboard.html" '
+                    'style="position:fixed;right:16px;top:12px;z-index:9999;'
+                    'padding:6px 12px;border-radius:7px;background:#1565c0;color:#fff;'
+                    'font:600 12px/1.4 sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.15)">'
+                    '← 返回测试看板</a>')
+            h = h.replace("</body>", back + "\n</body>")
         INDEX.write_text(h, encoding="utf-8")
-        print("已汉化页面标题与语言标记，并移除外网统计脚本")
+        print("已汉化页面标题与语言标记，移除外网统计脚本并添加返回看板入口")
 
     # 报告大标题：来自 widgets/summary.json 的 reportName
     summary = REPORT / "widgets" / "summary.json"

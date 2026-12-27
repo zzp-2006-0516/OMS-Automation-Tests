@@ -5,12 +5,17 @@ name: OMS 自动化测试（GitHub Actions 持续集成）
 #  - 在 Actions 页面点击 Run workflow 手动触发
 # 说明：前后端服务由测试框架的 conftest.py -> server_manager.py 自动拉起，
 #       与本地 python run.py all 执行路径保持一致，避免环境差异。
+# 产物：中文 Allure 报告 + 可视化测试看板 dashboard.html，并自动发布到 GitHub Pages。
 on:
   push:
     branches: [main, master]
   pull_request:
     branches: [main, master]
   workflow_dispatch:
+
+concurrency:
+  group: oms-pages
+  cancel-in-progress: false
 
 jobs:
   ui-tests:
@@ -69,7 +74,7 @@ jobs:
           UI_HEADLESS: '1'
           UI_BASE_URL: http://localhost:5173
 
-      - name: 安装 Allure CLI 并生成中文报告
+      - name: 安装 Allure CLI 并生成中文报告与测试看板
         if: always()
         run: |
           sudo apt-get update
@@ -80,7 +85,15 @@ jobs:
           cd selenium_tests
           allure generate reports/allure-results -o reports/allure-report --clean || true
           python -c "import zh_allure; zh_allure.main()" || true
-          python -c "import report_viewer; report_viewer.build()" || true
+          python -c "import report_viewer; report_viewer.build()"
+
+      - name: 上传可视化测试看板
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-dashboard
+          path: selenium_tests/reports/dashboard.html
+          retention-days: 30
 
       - name: 上传 Allure 可视化报告
         if: always()
@@ -105,3 +118,38 @@ jobs:
           name: ci-logs
           path: selenium_tests/logs
           retention-days: 14
+
+  deploy-dashboard:
+    name: 发布测试看板到 GitHub Pages
+    needs: ui-tests
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 下载测试看板
+        uses: actions/download-artifact@v4
+        with:
+          name: test-dashboard
+          path: pages
+      - name: 下载 Allure 报告
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-report
+          path: pages/allure-report
+      - name: 下载 Allure 原始结果
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-results
+          path: pages/allure-results
+      - name: 打包 Pages 站点
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+      - name: 部署 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

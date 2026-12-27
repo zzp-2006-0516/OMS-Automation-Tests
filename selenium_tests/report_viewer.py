@@ -114,6 +114,11 @@ pre.log{margin-top:10px;max-height:210px;overflow:auto;background:#1e2430;color:
 pre.log.show{display:block}
 .tools{font-size:13px;color:#52606d;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .tools a{color:#1565c0;text-decoration:none}
+.allure-link{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:8px;
+ background:#1565c0;color:#fff!important;font-weight:600;border:1px solid #1565c0;transition:.15s}
+.allure-link:hover{background:#0d47a1;border-color:#0d47a1;text-decoration:none!important}
+.allure-badge{font-size:10px;letter-spacing:.5px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.22)}
+.allure-sub{font-size:11px;font-weight:400;color:#cfe0f7}
 .speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d;flex-wrap:wrap}
 .speed select{font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid #d2d9e3;
  border-radius:7px;background:#fff;color:#1f2933;cursor:pointer}
@@ -145,7 +150,11 @@ a{color:#1565c0;text-decoration:none}
     <div class="panel-head">
       <h2>主动测试 · 按模块启动</h2>
       <div class="tools">
-        <a href="allure-report/index.html" target="_blank">查看 Allure 详细报告 ↗</a>
+        <a class="allure-link" id="allure-link" href="allure-report/index.html" target="_blank" rel="noopener">
+          <span class="allure-badge">ALLURE</span>
+          <span>查看 Allure 详细报告</span>
+          <span class="allure-sub" id="allure-sub">中文详细报告 ↗</span>
+        </a>
         <span id="server-tip">正在检测本地服务…</span>
       </div>
     </div>
@@ -192,8 +201,21 @@ let serverOK = false, timer = null;
 function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
+function syncAllureLink(d){
+  const link = document.getElementById('allure-link');
+  const sub = document.getElementById('allure-sub');
+  // 本地服务 / 静态预览 / GitHub Pages 均指向可访问的绝对 Allure 地址
+  const base = (location.protocol === 'http:' || location.protocol === 'https:')
+    ? API : '';
+  link.href = base ? base + '/allure-report/index.html' : 'allure-report/index.html';
+  if(d && d.total){
+    sub.textContent = d.total + ' 用例 · 通过 ' + d.passed + ' · 中文详细报告 ↗';
+  }
+}
+
 function render(d){
   DATA = d;
+  syncAllureLink(d);
   document.getElementById('generated').textContent = d.generated;
   document.getElementById('c-total').textContent = d.total;
   document.getElementById('c-pass').textContent = d.passed;

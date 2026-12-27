@@ -158,21 +158,27 @@ def main():
         print("未定位到 i18n 段（Allure 版本可能不同）")
 
     if INDEX.exists():
+        import re
         h = INDEX.read_text(encoding="utf-8")
         h = h.replace('lang="en"', 'lang="zh-CN"')
-        h = h.replace("<title>Allure Report</title>", "<title>自动化测试报告（Allure）</title>")
+        h = h.replace("<title>Allure Report</title>",
+                      "<title>商品订单管理系统 · 自动化测试详细报告（Allure）</title>")
+        h = h.replace("<title>自动化测试报告（Allure）</title>",
+                      "<title>商品订单管理系统 · 自动化测试详细报告（Allure）</title>")
+        # 移除 Google Analytics 外链，避免内网/离线环境下报告加载卡顿
+        h = re.sub(r'\s*<script async src="https://www\.googletagmanager\.com/[^"]*"></script>', "", h)
+        h = re.sub(r'\s*<script>\s*window\.dataLayer[\s\S]*?</script>', "", h)
         INDEX.write_text(h, encoding="utf-8")
-        print("已汉化页面标题与语言标记")
+        print("已汉化页面标题与语言标记，并移除外网统计脚本")
 
     # 报告大标题：来自 widgets/summary.json 的 reportName
     summary = REPORT / "widgets" / "summary.json"
     if summary.exists():
         import json as _json
         d = _json.loads(summary.read_text(encoding="utf-8"))
-        if d.get("reportName") in ("Allure Report", "自动化测试报告"):
-            d["reportName"] = "自动化测试报告"
-            summary.write_text(_json.dumps(d, ensure_ascii=False), encoding="utf-8")
-            print("已汉化报告大标题")
+        d["reportName"] = "商品订单管理系统 · 自动化测试详细报告"
+        summary.write_text(_json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        print("已设置中文报告大标题")
 
 
 if __name__ == "__main__":

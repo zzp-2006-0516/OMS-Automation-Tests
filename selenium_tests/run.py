@@ -66,9 +66,92 @@ def run_tests(keys, want_report=False):
     return code
 
 
+def _write_allure_metadata():
+    """补齐 Allure 详细报告的环境、分类、执行器元数据。"""
+    import json
+    import os
+    import platform
+    import sys
+    from datetime import datetime
+
+    def _ver(name, default="-"):
+        try:
+            from importlib.metadata import version
+            return version(name)
+        except Exception:
+            return default
+
+    # 从已有结果里提取测试人员与用例数
+    hosts, total = set(), 0
+    for f in RESULTS.glob("*-result.json"):
+        total += 1
+        try:
+            for label in json.loads(f.read_text(encoding="utf-8")).get("labels", []):
+                if label.get("name") == "host" and label.get("value"):
+                    hosts.add(label["value"])
+        except Exception:
+            continue
+
+    sys.path.insert(0, str(ROOT))
+    from config.config import BASE_URL, BROWSER
+
+    env_lines = [
+        f"系统平台={platform.platform()}",
+        f"Python={sys.version.split()[0]}",
+        f"pytest={_ver('pytest')}",
+        f"selenium={_ver('selenium')}",
+        f"allure-pytest={_ver('allure-pytest')}",
+        f"浏览器={BROWSER}（Selenium 驱动）",
+        f"被测系统={BASE_URL}",
+        "测试框架=Selenium + pytest + PO 模式 + YAML 数据驱动",
+        f"测试人员={'、'.join(sorted(hosts)) if hosts else os.environ.get('USERNAME', '-')}",
+        f"用例总数={total}",
+        f"报告生成时间={datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+    ]
+    # Allure(Java) 按 Latin-1 读取 properties，非 ASCII 字符需写成 \uXXXX 转义
+    def _prop_escape(text):
+        return "".join(c if ord(c) < 128 else "\\u%04x" % ord(c) for c in str(text))
+
+    prop_lines = [
+        _prop_escape(line.split("=", 1)[0]) + "=" + _prop_escape(line.split("=", 1)[1])
+        for line in env_lines
+    ]
+    (RESULTS / "environment.properties").write_text(
+        "\n".join(prop_lines) + "\n", encoding="ascii")
+
+    categories = [
+        {"name": "产品功能缺陷", "matchedStatuses": ["failed"],
+         "messageRegex": "(?i).*AssertionError.*"},
+        {"name": "页面元素或交互异常", "matchedStatuses": ["broken"],
+         "messageRegex": "(?i).*(NoSuchElementException|ElementClickInterceptedException|StaleElementReferenceException).*"},
+        {"name": "元素等待超时", "matchedStatuses": ["broken"],
+         "messageRegex": "(?i).*(TimeoutException|WebDriverException).*"},
+        {"name": "测试脚本或数据异常", "matchedStatuses": ["failed", "broken"],
+         "messageRegex": "(?i).*(KeyError|ValueError|TypeError|AttributeError).*"},
+    ]
+    (RESULTS / "categories.json").write_text(
+        json.dumps(categories, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    in_ci = os.environ.get("GITHUB_ACTIONS") == "true"
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    report_url = (f"https://{repo.split('/')[0]}.github.io/{repo.split('/')[1]}/allure-report/index.html"
+                  if in_ci and "/" in repo else "http://localhost:8900/allure-report/index.html")
+    executor = {
+        "name": "GitHub Actions 持续集成" if in_ci else "OMS 本地看板服务",
+        "type": "pytest",
+        "buildName": "商品订单管理系统 · 自动化测试",
+        "buildOrder": os.environ.get("GITHUB_RUN_NUMBER", datetime.now().strftime("%Y%m%d%H%M%S")),
+        "reportName": "商品订单管理系统 · 自动化测试详细报告",
+        "reportUrl": report_url,
+    }
+    (RESULTS / "executor.json").write_text(
+        json.dumps(executor, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def generate_report():
     """生成 Allure 可视化报告（HTML），并生成自包含看板。"""
     print("\n>>> 生成 Allure 可视化报告 ...")
+    _write_allure_metadata()
     out = ROOT / "reports" / "allure-report"
     # npm 安装的 Allure CLI（国内镜像安装，见 tools/）
     allure_cmd = ROOT / "tools" / "node_modules" / ".bin" / "allure.cmd"

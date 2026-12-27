@@ -5,6 +5,7 @@ import allure
 
 from pages import LoginPage, GoodsListPage
 from config.config import ACCOUNTS
+from common.wait_utils import wait_until
 
 
 @allure.feature("商品模块")
@@ -31,7 +32,13 @@ class TestGoodsBrowse:
         with allure.step("搜索 DDR5"):
             page.search_by_name("DDR5")
         with allure.step("断言：搜索结果仅含匹配商品"):
-            names = [n for n in page.card_names() if n]   # 过滤空文本节点
+            # 轮询等待搜索结果渲染完成，避免云端 CI 上读到刷新前的旧列表
+            def matched_names():
+                ns = [n for n in page.card_names() if n]   # 过滤空文本节点
+                return ns if ns and all("DDR5" in n for n in ns) else None
+
+            names = wait_until(matched_names, timeout=15)
+            names = names or [n for n in page.card_names() if n]
             assert len(names) >= 1, names
             assert all("DDR5" in n for n in names), names
 
@@ -40,4 +47,6 @@ class TestGoodsBrowse:
         self.setup_method_login(driver)
         page = GoodsListPage(driver)
         page.search_by_name("不存在的商品XYZ")
+        # 轮询等待空状态出现（原断言不变）
+        wait_until(lambda: page.goods_count() == 0, timeout=15)
         assert page.is_empty()

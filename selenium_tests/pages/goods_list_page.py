@@ -14,9 +14,22 @@ class GoodsListPage(LayoutMixin, BasePage):
 
     def search_by_name(self, name):
         self.type_text("goods-list-name-input", name)
+        # 记录点击前的列表快照，用于判断异步刷新是否已完成
+        before = [e.text.strip() for e in self.driver.find_elements(
+            By.CSS_SELECTOR, '[data-testid^="goods-list-name-"]')]
         self.click("goods-list-search-btn")
-        import time
-        time.sleep(0.6)   # 等待列表异步刷新，避免 StaleElement
+        # 轮询等待列表异步刷新（替代固定 sleep），兼容云端 CI 较慢的接口响应
+        from common.wait_utils import wait_until
+
+        def refreshed():
+            now = [e.text.strip() for e in self.driver.find_elements(
+                By.CSS_SELECTOR, '[data-testid^="goods-list-name-"]')]
+            if now != before:
+                return True
+            # 无结果时列表被空状态替换，元素数量归零
+            return self.is_visible("goods-list-empty", timeout=0.5)
+
+        wait_until(refreshed, timeout=15)
         return self
 
     def reset_search(self):

@@ -196,7 +196,7 @@ const MODULES = __MODULES__;
 let DATA = __DATA__;
 const API = location.protocol === 'http:' || location.protocol === 'https:'
   ? location.origin : 'http://127.0.0.1:8900';
-let serverOK = false, timer = null;
+let serverOK = false, timer = null, reconnectTimer = null;
 
 function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -278,6 +278,57 @@ async function refresh(){
   }catch(e){ /* 保留上次结果 */ }
 }
 
+async function probeServer(){
+  try{
+    const r = await fetch(API + '/api/modules', {cache:'no-store'});
+    if(!r.ok) throw new Error('bad status');
+    serverOK = true;
+    if(reconnectTimer){ clearInterval(reconnectTimer); reconnectTimer = null; }
+    const tip = document.getElementById('server-tip');
+    tip.style.color = '';
+    tip.textContent = '本地服务已连接，点击按钮即可启动测试';
+    return true;
+  }catch(e){
+    serverOK = false;
+    buttons(false);
+    const tip = document.getElementById('server-tip');
+    tip.style.color = '#c62828';
+    tip.textContent = '本地服务未连接，正在自动重连…（或双击「启动看板服务.bat」）';
+    if(!reconnectTimer) reconnectTimer = setInterval(probeServer, 2000);
+    return false;
+  }
+}
+
+function watchStatus(){
+  const log = document.getElementById('log');
+  log.classList.add('show');
+  if(timer) clearInterval(timer);
+  timer = setInterval(async () => {
+    try{
+      const r = await fetch(API + '/api/status', {cache:'no-store'});
+      if(!r.ok) throw new Error('status ' + r.status);
+      const s = await r.json();
+      log.textContent = (s.log || []).join('\n');
+      log.scrollTop = log.scrollHeight;
+      if(!s.running){
+        clearInterval(timer); timer = null; buttons(true);
+        const job = s.job || {};
+        const cls = job.returncode === -2 || s.stop_requested ? 'stopped'
+          : (job.returncode === 0 ? 'done' : 'error');
+        const text = cls === 'stopped'
+          ? '已手动停止（中途终止）· ' + (job.finished || '') + '，已生成当前结果'
+          : '测试结束（退出码 ' + job.returncode + '）· ' + (job.finished || '') + '，统计已刷新';
+        setStatus(text, cls);
+        await refresh();
+      }
+    }catch(e){
+      clearInterval(timer); timer = null;
+      setStatus('本地服务连接中断，正在自动重连…', 'error');
+      await probeServer();
+    }
+  }, 800);
+}
+
 async function run(mods){
   if(!serverOK) return;
   buttons(false);
@@ -293,28 +344,7 @@ async function run(mods){
     const data = await r.json();
     if(!r.ok) throw new Error(data.error || '启动失败');
     setStatus('测试中，日志实时更新…（可点击「中途停止」随时终止）', 'running');
-    if(timer) clearInterval(timer);
-    timer = setInterval(async () => {
-      try{
-        const s = await (await fetch(API + '/api/status', {cache:'no-store'})).json();
-        log.textContent = (s.log || []).join('\n');
-        log.scrollTop = log.scrollHeight;
-        if(!s.running){
-          clearInterval(timer); timer = null; buttons(true);
-          const job = s.job || {};
-          const cls = job.returncode === -2 || s.stop_requested ? 'stopped'
-            : (job.returncode === 0 ? 'done' : 'error');
-          const text = cls === 'stopped'
-            ? '已手动停止（中途终止）· ' + (job.finished || '') + '，已生成当前结果'
-            : '测试结束（退出码 ' + job.returncode + '）· ' + (job.finished || '') + '，统计已刷新';
-          setStatus(text, cls);
-          await refresh();
-        }
-      }catch(e){
-        clearInterval(timer); timer = null; buttons(true);
-        setStatus('状态查询失败：' + e.message, 'error');
-      }
-    }, 800);
+    watchStatus();
   }catch(e){
     buttons(true); setStatus('启动失败：' + e.message, 'error');
   }
@@ -324,19 +354,16 @@ async function run(mods){
   render(DATA);
   initButtons();
   document.getElementById('stop-btn').addEventListener('click', stopRun);
-  try{
-    const r = await fetch(API + '/api/modules', {cache:'no-store'});
-    if(r.ok){
-      serverOK = true;
-      buttons(true);
-      document.getElementById('server-tip').textContent = '本地服务已连接，点击按钮即可启动测试';
-    }else throw new Error('bad status');
-  }catch(e){
-    serverOK = false;
-    buttons(false);
-    const tip = document.getElementById('server-tip');
-    tip.style.color = '#c62828';
-    tip.textContent = '请先双击「启动看板服务.bat」，再通过浏览器打开本页面';
+  if(await probeServer()){
+    buttons(true);
+    try{
+      const s = await (await fetch(API + '/api/status', {cache:'no-store'})).json();
+      if(s.running){
+        buttons(false);
+        setStatus('检测到已有测试正在运行，日志实时更新…（可点击「中途停止」）', 'running');
+        watchStatus();
+      }
+    }catch(e){ /* 忽略状态恢复异常 */ }
   }
 })();
 </script></body></html>"""

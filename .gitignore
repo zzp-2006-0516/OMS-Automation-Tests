@@ -1,0 +1,41 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# ---- 测试产物 ----
+backend/tests/.test_oms.db
+backend/.pytest_cache/
+backend/reports/
+.pytest_cache/
+*.html报告
+
+# ---- 前端 ----
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+
+# ---- 运行产物与本地数据库 ----
+backend/oms.db
+backend/*.db
+selenium_tests/logs/
+selenium_tests/reports/
+**/allure-results/
+**/allure-report/
+**/screenshots/
+selenium_tests/.workbuddy-shots/
+selenium_tests/.screenshots/
+.screenshots/
+publish_oms/
+
+# ---- 系统 ----
+.DS_Store
+Thumbs.db

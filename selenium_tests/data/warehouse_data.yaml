@@ -1,0 +1,279 @@
+# 仓储管理测试数据（数据驱动 + 等价类/边界值设计）
+# 每个用例标注 case_id / design_method（等价类 / 边界值 / 场景法）便于报告追溯
+
+# ============ 入库管理 ============
+inbound_cases:
+  - case_id: IN-EC-01
+    design_method: 等价类-有效
+    name: 正常入库-充足库存商品
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: 10
+    expect: success
+  - case_id: IN-EC-02
+    design_method: 等价类-有效
+    name: 正常入库-另一商品
+    goods: DDR5 内存条
+    warehouse: 华东主仓
+    quantity: 25
+    expect: success
+  - case_id: IN-EC-03
+    design_method: 等价类-有效
+    name: 正常入库-第二仓库
+    goods: 无线鼠标
+    warehouse: 华北分仓
+    quantity: 8
+    expect: success
+  - case_id: IN-EC-04
+    design_method: 等价类-有效
+    name: 带备注入库
+    goods: 人体工学办公椅
+    warehouse: 华东主仓
+    quantity: 6
+    remark: 采购补货
+    expect: success
+  - case_id: IN-BV-01
+    design_method: 边界值-最小值
+    name: 边界值-入库数量=1
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: 1
+    expect: success
+  - case_id: IN-BV-02
+    design_method: 边界值-较大值
+    name: 边界值-入库数量=100
+    goods: DDR5 内存条
+    warehouse: 华东主仓
+    quantity: 100
+    expect: success
+  - case_id: IN-BV-03
+    design_method: 边界值-下界-1
+    name: 边界值-入库数量=0应拒绝
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: 0
+    expect: reject
+  - case_id: IN-BV-04
+    design_method: 边界值-非法负数
+    name: 边界值-入库数量=-1应拒绝
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: -1
+    expect: reject
+  - case_id: IN-EX-01
+    design_method: 异常场景
+    name: 异常-未选择商品
+    goods: ""
+    warehouse: 华东主仓
+    quantity: 5
+    expect: reject
+  - case_id: IN-EX-02
+    design_method: 异常场景
+    name: 异常-未选择仓库
+    goods: 机械键盘
+    warehouse: ""
+    quantity: 5
+    expect: reject
+  - case_id: IN-EX-03
+    design_method: 异常场景
+    name: 异常-入库数量为空
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: ""
+    expect: reject
+
+# 入库单查询场景
+inbound_search_cases:
+  - case_id: IN-Q-01
+    design_method: 场景法
+    name: 按入库单号搜索
+    field: no
+    keyword: IN2026120001
+    expect_count: 1
+  - case_id: IN-Q-02
+    design_method: 场景法
+    name: 按商品名搜索入库单
+    field: goods
+    keyword: DDR5
+    expect_count_min: 1
+  - case_id: IN-Q-03
+    design_method: 等价类-无效
+    name: 搜索不存在的入库单
+    field: no
+    keyword: NOTEXIST
+    expect_count: 0
+
+# ============ 出库管理 ============
+outbound_cases:
+  - case_id: OUT-EC-01
+    design_method: 等价类-有效
+    name: 正常出库-库存充足
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: 5
+    expect: success
+  - case_id: OUT-EC-02
+    design_method: 等价类-有效
+    name: 正常出库-另一商品
+    goods: DDR5 内存条
+    warehouse: 华东主仓
+    quantity: 20
+    expect: success
+  - case_id: OUT-EC-03
+    design_method: 等价类-有效
+    name: 正常出库-第二仓库
+    goods: 机械键盘
+    warehouse: 华北分仓
+    quantity: 3
+    expect: success
+  - case_id: OUT-EC-04
+    design_method: 等价类-有效
+    name: 带备注出库
+    goods: 降噪耳机
+    warehouse: 华东主仓
+    quantity: 2
+    remark: 销售出库
+    expect: success
+  - case_id: OUT-BV-01
+    design_method: 边界值-最小值
+    name: 边界值-出库数量=1
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: 1
+    expect: success
+  - case_id: OUT-BV-02
+    design_method: 边界值-等于库存
+    name: 边界值-出库数量=库存上限(无线鼠标5)
+    goods: 无线鼠标
+    warehouse: 华东主仓
+    quantity: 5
+    expect: success
+  - case_id: OUT-BV-03
+    design_method: 边界值-上界+1
+    name: 边界值-超过库存应拒绝
+    goods: 无线鼠标
+    warehouse: 华东主仓
+    quantity: 6
+    expect: reject
+  - case_id: OUT-BV-04
+    design_method: 边界值-下界-1
+    name: 边界值-出库数量=0应拒绝
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: 0
+    expect: reject
+  - case_id: OUT-BV-05
+    design_method: 边界值-非法负数
+    name: 边界值-出库数量=-1应拒绝
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: -1
+    expect: reject
+  - case_id: OUT-EX-01
+    design_method: 异常场景
+    name: 异常-未选择商品
+    goods: ""
+    warehouse: 华东主仓
+    quantity: 5
+    expect: reject
+  - case_id: OUT-EX-02
+    design_method: 异常场景
+    name: 异常-未选择仓库
+    goods: 机械键盘
+    warehouse: ""
+    quantity: 5
+    expect: reject
+  - case_id: OUT-EX-03
+    design_method: 异常场景
+    name: 异常-出库数量为空
+    goods: 机械键盘
+    warehouse: 华东主仓
+    quantity: ""
+    expect: reject
+  - case_id: OUT-EX-04
+    design_method: 异常场景
+    name: 异常-零库存商品出库应拒绝
+    goods: 27寸显示器
+    warehouse: 华东主仓
+    quantity: 1
+    expect: reject
+
+outbound_search_cases:
+  - case_id: OUT-Q-01
+    design_method: 场景法
+    name: 按出库单号搜索
+    field: no
+    keyword: OUT2026120001
+    expect_count: 1
+  - case_id: OUT-Q-02
+    design_method: 场景法
+    name: 按商品名搜索出库单
+    field: goods
+    keyword: 机械键盘
+    expect_count_min: 1
+  - case_id: OUT-Q-03
+    design_method: 等价类-无效
+    name: 搜索不存在的出库单
+    field: no
+    keyword: NOTEXIST
+    expect_count: 0
+
+# ============ 库存管理 ============
+inventory_search_cases:
+  - case_id: INV-Q-01
+    design_method: 场景法
+    name: 按商品名精确搜索
+    keyword: 机械键盘
+    expect_all_contain: 机械键盘
+  - case_id: INV-Q-02
+    design_method: 场景法
+    name: 按商品名模糊搜索
+    keyword: 键盘
+    expect_all_contain: 键盘
+  - case_id: INV-Q-03
+    design_method: 等价类-无效
+    name: 搜索不存在的商品
+    keyword: NO_SUCH_GOODS
+    expect_count: 0
+
+warehouse_cases:
+  - case_id: WH-EC-01
+    design_method: 等价类-有效
+    name: 正常新增仓库
+    code: WH004
+    name_value: 西南分仓
+    location: 成都市高新区
+    capacity: 3000
+    expect: success
+  - case_id: WH-EC-02
+    design_method: 等价类-有效
+    name: 新增仓库-零容量边界
+    code: WH005
+    name_value: 临时中转仓
+    location: ""
+    capacity: 0
+    expect: success
+  - case_id: WH-EX-01
+    design_method: 异常场景
+    name: 异常-仓库编码重复
+    code: WH001
+    name_value: 重复编码仓
+    location: ""
+    capacity: 100
+    expect: reject
+  - case_id: WH-EX-02
+    design_method: 异常场景
+    name: 异常-仓库名称为空
+    code: WH006
+    name_value: ""
+    location: ""
+    capacity: 100
+    expect: reject
+  - case_id: WH-EX-03
+    design_method: 异常场景
+    name: 异常-仓库编码为空
+    code: ""
+    name_value: 无编码仓
+    location: ""
+    capacity: 100
+    expect: reject

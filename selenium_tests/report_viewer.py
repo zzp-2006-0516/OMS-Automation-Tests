@@ -1,0 +1,310 @@
+"""可视化看板生成器：读取 allure-results，生成自包含中文看板。
+
+看板除展示统计结果外，还提供全部测试模块的「主动测试」按钮。
+按钮通过本地看板服务（dashboard_server.py）启动对应模块的 pytest，
+实时打印日志，并在结束后自动刷新统计与用例明细。
+"""
+import json
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+RESULTS = ROOT / "reports" / "allure-results"
+OUT = ROOT / "reports" / "dashboard.html"
+
+MODULES = [
+    {"key": "1", "name": "登录模块", "file": "test_01_login.py", "entry": "/login"},
+    {"key": "2", "name": "注册模块", "file": "test_02_register.py", "entry": "/register"},
+    {"key": "3", "name": "商品浏览模块", "file": "test_03_goods_browse.py", "entry": "/"},
+    {"key": "4", "name": "购物车与下单模块", "file": "test_04_cart_order.py", "entry": "/cart"},
+    {"key": "5", "name": "后台商品管理模块", "file": "test_05_admin_goods.py", "entry": "/admin/goods"},
+    {"key": "6", "name": "后台订单管理模块", "file": "test_06_admin_orders.py", "entry": "/admin/orders"},
+    {"key": "7", "name": "仓储入库管理模块", "file": "test_07_inbound.py", "entry": "/admin/inbound"},
+    {"key": "8", "name": "仓储出库管理模块", "file": "test_08_outbound.py", "entry": "/admin/outbound"},
+    {"key": "9", "name": "仓储库存/仓库/报表模块", "file": "test_09_inventory.py", "entry": "/admin/inventory"},
+]
+
+
+def collect_data():
+    """从 allure-results 汇总看板所需数据（供看板和服务共用）。"""
+    cases = []
+    for f in RESULTS.glob("*-result.json"):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        labels = {x.get("name"): x.get("value", "") for x in d.get("labels", [])}
+        msg = ""
+        if d.get("status") != "passed" and d.get("statusDetails"):
+            msg = d["statusDetails"].get("message", "") or ""
+        shot = ""
+        for att in d.get("attachments", []):
+            if "png" in (att.get("type") or ""):
+                shot = att.get("source", "")
+                break
+        cases.append({
+            "status": d.get("status", "unknown"),
+            "module": labels.get("feature", "未分类"),
+            "name": d.get("name", ""),
+            "duration": max(0, (d.get("stop", 0) - d.get("start", 0)) / 1000),
+            "error": msg[:400],
+            "screenshot": shot,
+        })
+    cases.sort(key=lambda x: (x["module"], x["name"]))
+
+    per = {}
+    for c in cases:
+        m = per.setdefault(c["module"], {"total": 0, "passed": 0})
+        m["total"] += 1
+        if c["status"] == "passed":
+            m["passed"] += 1
+    modules = [
+        {"name": name, "total": v["total"], "passed": v["passed"]}
+        for name, v in sorted(per.items())
+    ]
+    total = len(cases)
+    passed = sum(1 for c in cases if c["status"] == "passed")
+    failed = sum(1 for c in cases if c["status"] in ("failed", "broken"))
+    return {
+        "total": total,
+        "passed": passed,
+        "failed": failed,
+        "rate": round(passed / total * 100, 1) if total else 0,
+        "modules": modules,
+        "cases": cases,
+        "generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+HTML = r"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自动化测试可视化看板</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"Microsoft YaHei",-apple-system,sans-serif;background:#f4f6f9;color:#1f2933;padding:28px}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:26px;margin-bottom:4px}
+.sub{color:#7b8794;font-size:13px;margin-bottom:24px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.05);text-align:center}
+.card .num{font-size:34px;font-weight:700}
+.card .lbl{color:#7b8794;font-size:13px;margin-top:6px}
+.panel{background:#fff;border-radius:12px;padding:22px;margin-bottom:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.panel h2{font-size:17px;margin-bottom:14px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap}
+.run-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.run-btn{border:1px solid #d2d9e3;background:#f8fafc;border-radius:9px;padding:13px 12px;cursor:pointer;
+ text-align:left;font-size:14px;color:#1f2933;transition:.15s;font-family:inherit}
+.run-btn:hover:not(:disabled){border-color:#1565c0;background:#e8f1fd;transform:translateY(-1px)}
+.run-btn:disabled{opacity:.55;cursor:not-allowed}
+.run-btn b{display:block;font-size:14px;margin-bottom:3px}
+.run-btn small{color:#7b8794;font-size:11px}
+.run-btn.all{background:#1565c0;border-color:#1565c0;color:#fff}
+.run-btn.all small{color:#cfe0f7}
+.run-btn.all:hover:not(:disabled){background:#0d47a1;border-color:#0d47a1}
+.status{margin-top:16px;padding:12px 14px;border-radius:8px;background:#f7f9fc;font-size:13px;color:#52606d;display:none}
+.status.show{display:block}
+.status.running{background:#e8f1fd;color:#0d47a1}
+.status.done{background:#e8f5e9;color:#2e7d32}
+.status.error{background:#ffebee;color:#c62828}
+pre.log{margin-top:10px;max-height:210px;overflow:auto;background:#1e2430;color:#d7e2f0;border-radius:8px;
+ padding:12px;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all;display:none}
+pre.log.show{display:block}
+.tools{font-size:13px;color:#52606d;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.tools a{color:#1565c0;text-decoration:none}
+.speed{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;color:#52606d}
+.speed select{font-family:inherit;font-size:13px;padding:6px 10px;border:1px solid #d2d9e3;
+ border-radius:7px;background:#fff;color:#1f2933;cursor:pointer}
+.speed-hint{color:#7b8794;font-size:12px}
+.tools a:hover{text-decoration:underline}
+.mod{margin-bottom:14px}
+.mod-head{display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px}
+.mod-name{font-weight:600}
+.mod-meta{color:#7b8794;font-size:12px}
+.bar{height:10px;background:#eef1f5;border-radius:6px;overflow:hidden}
+.bar-fill{height:100%;border-radius:6px;transition:width .6s;background:#2e7d32}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef1f5;vertical-align:top}
+th{color:#7b8794;font-weight:600;background:#fafbfc}
+.badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600}
+.ok{background:#e8f5e9;color:#2e7d32}.bad{background:#ffebee;color:#c62828}.skip{background:#fff8e1;color:#ef6c00}
+.mod-col{color:#52606d}.err{color:#c62828;font-size:12px;margin-top:4px;max-width:460px}
+a{color:#1565c0;text-decoration:none}
+</style></head><body>
+<div class="wrap">
+  <h1>自动化测试可视化看板</h1>
+  <div class="sub">Selenium + PO 模式 · 数据驱动 · 结果生成时间 <span id="generated">__GENERATED__</span></div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>主动测试 · 按模块启动</h2>
+      <div class="tools">
+        <a href="allure-report/index.html" target="_blank">查看 Allure 详细报告 ↗</a>
+        <span id="server-tip">正在检测本地服务…</span>
+      </div>
+    </div>
+    <div class="speed">
+      <label for="speed">演示节奏：</label>
+      <select id="speed">
+        <option value="0">原速（最快）</option>
+        <option value="0.8" selected>慢速（推荐，看得清）</option>
+        <option value="1.6">更慢（逐步演示）</option>
+        <option value="2.5">超慢（教学演示）</option>
+      </select>
+      <span class="speed-hint">控制浏览器每次点击/输入后的停顿时间</span>
+    </div>
+    <div class="run-grid" id="run-grid"></div>
+    <div class="status" id="status"></div>
+    <pre class="log" id="log"></pre>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="num" id="c-total">0</div><div class="lbl">用例总数</div></div>
+    <div class="card"><div class="num" id="c-pass" style="color:#2e7d32">0</div><div class="lbl">通过</div></div>
+    <div class="card"><div class="num" id="c-fail" style="color:#c62828">0</div><div class="lbl">失败/错误</div></div>
+    <div class="card"><div class="num" id="c-rate" style="color:#1565c0">0%</div><div class="lbl">通过率</div></div>
+  </div>
+  <div class="panel">
+    <h2>各模块通过率</h2>
+    <div id="mods"></div>
+  </div>
+  <div class="panel">
+    <h2>用例明细</h2>
+    <table><thead><tr><th>状态</th><th>模块</th><th>用例</th><th>耗时</th><th>备注</th></tr></thead>
+    <tbody id="cases"></tbody></table>
+  </div>
+</div>
+<script>
+const MODULES = __MODULES__;
+let DATA = __DATA__;
+const API = location.protocol === 'http:' || location.protocol === 'https:'
+  ? location.origin : 'http://127.0.0.1:8900';
+let serverOK = false, timer = null;
+
+function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function render(d){
+  DATA = d;
+  document.getElementById('generated').textContent = d.generated;
+  document.getElementById('c-total').textContent = d.total;
+  document.getElementById('c-pass').textContent = d.passed;
+  document.getElementById('c-fail').textContent = d.failed;
+  document.getElementById('c-rate').textContent = d.rate + '%';
+  const mods = document.getElementById('mods');
+  mods.innerHTML = d.modules.length ? d.modules.map(m => {
+    const rate = m.total ? Math.round(m.passed / m.total * 100) : 0;
+    return '<div class="mod"><div class="mod-head"><span class="mod-name">' + esc(m.name) +
+      '</span><span class="mod-meta">' + m.passed + '/' + m.total + ' · ' + rate + '%</span></div>' +
+      '<div class="bar"><div class="bar-fill" style="width:' + rate + '%"></div></div></div>';
+  }).join('') : '<p style="color:#7b8794">暂无结果，请先运行测试</p>';
+  document.getElementById('cases').innerHTML = d.cases.map(c => {
+    const cls = c.status === 'passed' ? 'ok' : (c.status === 'skipped' ? 'skip' : 'bad');
+    const label = c.status === 'passed' ? '通过' : c.status === 'skipped' ? '跳过' : '失败';
+    let note = c.error ? '<div class="err">' + esc(c.error) + '</div>' : '';
+    if (c.screenshot) note += '<a href="allure-results/' + esc(c.screenshot) +
+      '" target="_blank">查看截图</a>';
+    return '<tr><td><span class="badge ' + cls + '">' + label + '</span></td><td class="mod-col">' +
+      esc(c.module) + '</td><td>' + esc(c.name) + '</td><td>' + c.duration.toFixed(2) +
+      ' 秒</td><td>' + note + '</td></tr>';
+  }).join('');
+}
+
+function setStatus(text, kind){
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.className = 'status show' + (kind ? ' ' + kind : '');
+}
+function buttons(enabled){
+  document.querySelectorAll('.run-btn').forEach(b => b.disabled = !enabled);
+}
+function initButtons(){
+  document.getElementById('run-grid').innerHTML =
+    MODULES.map(m => '<button class="run-btn" data-mods="' + m.key + '"><b>' + esc(m.name) +
+      '</b><small>打开 ' + esc(m.entry) + ' 界面执行测试</small></button>').join('') +
+    '<button class="run-btn all" data-mods="all"><b>全部模块</b><small>依次运行 ' + MODULES.length + ' 个模块</small></button>';
+  document.querySelectorAll('.run-btn').forEach(b => b.addEventListener('click', () => run(b.dataset.mods)));
+}
+
+async function refresh(){
+  try{
+    const r = await fetch(API + '/api/results', {cache:'no-store'});
+    if(r.ok) render(await r.json());
+  }catch(e){ /* 保留上次结果 */ }
+}
+
+async function run(mods){
+  if(!serverOK) return;
+  buttons(false);
+  const log = document.getElementById('log');
+  log.textContent = ''; log.classList.add('show');
+  setStatus('正在启动 ' + (mods === 'all' ? '全部模块' : '模块 ' + mods) + ' …', 'running');
+  try{
+    const delay = parseFloat(document.getElementById('speed').value) || 0;
+    const r = await fetch(API + '/api/run', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({modules: mods === 'all' ? 'all' : mods, delay: delay})
+    });
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.error || '启动失败');
+    setStatus('测试中，日志实时更新…', 'running');
+    if(timer) clearInterval(timer);
+    timer = setInterval(async () => {
+      try{
+        const s = await (await fetch(API + '/api/status', {cache:'no-store'})).json();
+        log.textContent = (s.log || []).join('\n');
+        log.scrollTop = log.scrollHeight;
+        if(!s.running){
+          clearInterval(timer); timer = null; buttons(true);
+          const job = s.job || {};
+          const cls = job.returncode === 0 ? 'done' : 'error';
+          setStatus('测试结束（退出码 ' + job.returncode + '）· ' + (job.finished || '') +
+            '，统计已刷新', cls);
+          await refresh();
+        }
+      }catch(e){
+        clearInterval(timer); timer = null; buttons(true);
+        setStatus('状态查询失败：' + e.message, 'error');
+      }
+    }, 800);
+  }catch(e){
+    buttons(true); setStatus('启动失败：' + e.message, 'error');
+  }
+}
+
+(async function(){
+  render(DATA);
+  initButtons();
+  try{
+    const r = await fetch(API + '/api/modules', {cache:'no-store'});
+    if(r.ok){
+      serverOK = true;
+      buttons(true);
+      document.getElementById('server-tip').textContent = '本地服务已连接，点击按钮即可启动测试';
+    }else throw new Error('bad status');
+  }catch(e){
+    serverOK = false;
+    buttons(false);
+    const tip = document.getElementById('server-tip');
+    tip.style.color = '#c62828';
+    tip.textContent = '请先双击「启动看板服务.bat」，再通过浏览器打开本页面';
+  }
+})();
+</script></body></html>"""
+
+
+def build():
+    data = collect_data()
+    doc = (HTML.replace("__GENERATED__", data["generated"])
+               .replace("__MODULES__", json.dumps(MODULES, ensure_ascii=False))
+          .replace("__DATA__", json.dumps(data, ensure_ascii=False)))
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(doc, encoding="utf-8")
+    print(f"看板已生成: {OUT}")
+    print(f"用例 {data['total']} · 通过 {data['passed']} · 失败/错误 {data['failed']} · 通过率 {data['rate']}%")
+    return data
+
+
+if __name__ == "__main__":
+    build()

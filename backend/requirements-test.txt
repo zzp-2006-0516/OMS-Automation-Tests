@@ -1,0 +1,15 @@
+# 自动化测试依赖（在 requirements.txt 基础上额外安装）
+# 安装：pip install -r requirements-test.txt
+-r requirements.txt
+
+# 单元 / 接口测试
+pytest>=8.0
+pytest-html>=4.1          # 生成 HTML 测试报告
+
+# 接口测试所需 HTTP 客户端（TestClient 依赖 httpx）
+httpx>=0.27
+requests>=2.31
+
+# UI 自动化测试（Playwright）
+playwright>=1.40
+pytest-playwright>=0.5

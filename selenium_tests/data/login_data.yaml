@@ -1,0 +1,22 @@
+# 登录测试数据（数据驱动）
+# expect: jump=跳转成功 / error=显示错误 / stay=停留登录页
+cases:
+  - name: "管理员账号登录"
+    username: "admin"
+    password: "admin123"
+    expect: "jump"
+    expect_url: "/admin/goods"
+  - name: "普通用户登录"
+    username: "user1"
+    password: "user123"
+    expect: "jump"
+    expect_url: "/goods"
+  - name: "错误密码登录失败"
+    username: "admin"
+    password: "wrongpass"
+    expect: "error"
+    expect_msg_contains: "密码"
+  - name: "不存在用户登录失败"
+    username: "nosuchuser"
+    password: "secret123"
+    expect: "stay"

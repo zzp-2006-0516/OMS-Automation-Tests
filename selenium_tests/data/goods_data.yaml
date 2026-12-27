@@ -1,0 +1,7 @@
+# 后台商品管理测试数据（数据驱动）
+new_goods:
+  name: "自动化测试商品"
+  category: "测试分类"
+  price: 199
+  stock: 88
+  description: "由 Selenium+PO 自动化测试新增"

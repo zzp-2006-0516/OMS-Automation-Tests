@@ -1,0 +1,10 @@
+reports/allure-results/
+reports/allure-report/
+reports/screenshots/
+reports/_archive/
+reports/_backup_full/
+logs/
+__pycache__/
+*.pyc
+.pytest_cache/
+tools/node_modules/

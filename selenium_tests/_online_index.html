@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自动化测试可视化看板</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"Microsoft YaHei",-apple-system,sans-serif;background:#f4f6f9;color:#1f2933;padding:28px}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:26px;margin-bottom:4px}
+.sub{color:#7b8794;font-size:13px;margin-bottom:14px}
+.notice{background:#e8f1fd;border-left:4px solid #1565c0;color:#0d47a1;padding:12px 16px;
+ border-radius:6px;font-size:13px;line-height:1.7;margin-bottom:22px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.05);text-align:center}
+.card .num{font-size:34px;font-weight:700}
+.card .lbl{color:#7b8794;font-size:13px;margin-top:6px}
+.panel{background:#fff;border-radius:12px;padding:22px;margin-bottom:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.panel h2{font-size:17px;margin-bottom:14px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap}
+.tools a{color:#1565c0;text-decoration:none;font-size:13px}
+.tools a:hover{text-decoration:underline}
+.run-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.run-btn{border:1px solid #d2d9e3;background:#f8fafc;border-radius:9px;padding:13px 12px;cursor:pointer;
+ text-align:left;font-size:14px;color:#1f2933;transition:.15s;font-family:inherit}
+.run-btn:hover{border-color:#1565c0;background:#e8f1fd;transform:translateY(-1px)}
+.run-btn.active{background:#1565c0;border-color:#1565c0;color:#fff}
+.run-btn.active small{color:#cfe0f7}
+.run-btn b{display:block;font-size:14px;margin-bottom:3px}
+.run-btn small{color:#7b8794;font-size:11px}
+.run-btn.all{background:#1565c0;border-color:#1565c0;color:#fff}
+.run-btn.all small{color:#cfe0f7}
+.mod{margin-bottom:14px}
+.mod-head{display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px}
+.mod-name{font-weight:600}
+.mod-meta{color:#7b8794;font-size:12px}
+.bar{height:10px;background:#eef1f5;border-radius:6px;overflow:hidden}
+.bar-fill{height:100%;border-radius:6px;transition:width .6s;background:#2e7d32}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef1f5;vertical-align:top}
+th{color:#7b8794;font-weight:600;background:#fafbfc}
+.badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600}
+.ok{background:#e8f5e9;color:#2e7d32}.bad{background:#ffebee;color:#c62828}.skip{background:#fff8e1;color:#ef6c00}
+.mod-col{color:#52606d}.err{color:#c62828;font-size:12px;margin-top:4px;max-width:460px}
+.filter-tip{color:#1565c0;font-size:13px;margin-bottom:10px;display:none}
+.filter-tip.show{display:block}
+a{color:#1565c0;text-decoration:none}
+.foot{color:#9aa5b1;font-size:12px;text-align:center;margin-top:8px}
+.entries{display:flex;flex-wrap:wrap;gap:8px}
+.entries a{display:inline-block;border:1px solid #d2d9e3;background:#fff;border-radius:8px;
+ padding:8px 12px;font-size:13px;transition:.15s}
+.entries a:hover{border-color:#1565c0;background:#e8f1fd}
+.entries a.main{background:#1565c0;border-color:#1565c0;color:#fff}
+@media(max-width:760px){.cards{grid-template-columns:repeat(2,1fr)}.run-grid{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<div class="wrap">
+  <h1>自动化测试可视化看板</h1>
+  <div class="sub">商品订单管理系统 · Selenium + PO 模式 · 数据驱动 · 生成时间 2026-12-13 17:42:14</div>
+  <div class="notice">
+    本页为<strong>在线展示版</strong>，可查看各模块测试结果与完整报告。所有用例在本地真实浏览器环境中执行，
+    需在本地双击 <code>启动看板服务.bat</code> 后才能点击按钮启动测试；在线页面提供结果浏览、筛选，
+    以及下方直达<strong>已发布被测系统</strong>各模块界面的入口。
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>被测系统在线入口</h2>
+      <div class="tools"><span id="sys-host"></span></div>
+    </div>
+    <div class="entries" id="entries"></div>
+    <div class="sub" style="margin:12px 0 0">点击可在新标签打开已发布的商品订单管理系统对应界面（访问凭证已内置于链接）。</div>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="num" id="c-total">0</div><div class="lbl">用例总数</div></div>
+    <div class="card"><div class="num" id="c-pass" style="color:#2e7d32">0</div><div class="lbl">通过</div></div>
+    <div class="card"><div class="num" id="c-fail" style="color:#c62828">0</div><div class="lbl">失败/错误</div></div>
+    <div class="card"><div class="num" id="c-rate" style="color:#1565c0">0%</div><div class="lbl">通过率</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>按模块查看测试结果</h2>
+      <div class="tools"><a href="allure-report/index.html" id="allure-link" target="_blank">查看 Allure 详细报告 ↗</a></div>
+    </div>
+    <div class="run-grid" id="run-grid"></div>
+    <div class="filter-tip" id="filter-tip"></div>
+  </div>
+
+  <div class="panel">
+    <h2>各模块通过率</h2>
+    <div id="mods"></div>
+  </div>
+  <div class="panel">
+    <h2>用例明细</h2>
+    <table><thead><tr><th>状态</th><th>模块</th><th>用例</th><th>耗时</th><th>备注</th></tr></thead>
+    <tbody id="cases"></tbody></table>
+  </div>
+  <div class="foot">自动化测试课程设计 · 测试报告在线展示</div>
+</div>
+<script>
+const MODULES = [{"key": "1", "name": "登录模块", "file": "test_01_login.py", "entry": "/login"}, {"key": "2", "name": "注册模块", "file": "test_02_register.py", "entry": "/register"}, {"key": "3", "name": "商品浏览模块", "file": "test_03_goods_browse.py", "entry": "/"}, {"key": "4", "name": "购物车与下单模块", "file": "test_04_cart_order.py", "entry": "/cart"}, {"key": "5", "name": "后台商品管理模块", "file": "test_05_admin_goods.py", "entry": "/admin/goods"}, {"key": "6", "name": "后台订单管理模块", "file": "test_06_admin_orders.py", "entry": "/admin/orders"}];
+const DATA = {"total": 24, "passed": 24, "failed": 0, "rate": 100.0, "modules": [{"name": "后台商品管理模块", "total": 3, "passed": 3}, {"name": "后台订单管理模块", "total": 6, "passed": 6}, {"name": "商品模块", "total": 3, "passed": 3}, {"name": "注册模块", "total": 4, "passed": 4}, {"name": "登录模块", "total": 5, "passed": 5}, {"name": "购物车与订单模块", "total": 3, "passed": 3}], "cases": [{"status": "passed", "module": "后台商品管理模块", "name": "切换商品上下架状态", "duration": 1.612, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台商品管理模块", "name": "新增商品并搜索验证", "duration": 2.717, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台商品管理模块", "name": "管理员登录进入商品管理页", "duration": 0.887, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台订单管理模块", "name": "按状态筛选订单：已付款", "duration": 2.155, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台订单管理模块", "name": "按状态筛选订单：已完成", "duration": 1.663, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台订单管理模块", "name": "按状态筛选订单：待付款", "duration": 2.136, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台订单管理模块", "name": "按用户名搜索订单", "duration": 1.105, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台订单管理模块", "name": "查看订单详情", "duration": 1.16, "error": "", "screenshot": ""}, {"status": "passed", "module": "后台订单管理模块", "name": "管理员登录后查看全部订单", "duration": 1.511, "error": "", "screenshot": ""}, {"status": "passed", "module": "商品模块", "name": "按商品名称搜索", "duration": 1.555, "error": "", "screenshot": ""}, {"status": "passed", "module": "商品模块", "name": "搜索不存在的商品显示空状态", "duration": 1.565, "error": "", "screenshot": ""}, {"status": "passed", "module": "商品模块", "name": "登录后进入商品列表，展示商品卡片", "duration": 0.909, "error": "", "screenshot": ""}, {"status": "passed", "module": "注册模块", "name": "注册场景：两次密码不一致", "duration": 0.384, "error": "", "screenshot": ""}, {"status": "passed", "module": "注册模块", "name": "注册场景：合法信息注册成功", "duration": 0.918, "error": "", "screenshot": ""}, {"status": "passed", "module": "注册模块", "name": "注册场景：密码过短", "duration": 0.387, "error": "", "screenshot": ""}, {"status": "passed", "module": "注册模块", "name": "注册页跳转到登录页", "duration": 1.265, "error": "", "screenshot": ""}, {"status": "passed", "module": "登录模块", "name": "登录场景：不存在用户登录失败", "duration": 0.345, "error": "", "screenshot": ""}, {"status": "passed", "module": "登录模块", "name": "登录场景：普通用户登录", "duration": 0.875, "error": "", "screenshot": ""}, {"status": "passed", "module": "登录模块", "name": "登录场景：管理员账号登录", "duration": 0.895, "error": "", "screenshot": ""}, {"status": "passed", "module": "登录模块", "name": "登录场景：错误密码登录失败", "duration": 0.601, "error": "", "screenshot": ""}, {"status": "passed", "module": "登录模块", "name": "记住用户名功能", "duration": 12.151, "error": "", "screenshot": ""}, {"status": "passed", "module": "购物车与订单模块", "name": "加购商品 → 进入购物车 → 修改数量", "duration": 2.164, "error": "", "screenshot": ""}, {"status": "passed", "module": "购物车与订单模块", "name": "勾选商品提交订单 → 跳转到我的订单", "duration": 1.668, "error": "", "screenshot": ""}, {"status": "passed", "module": "购物车与订单模块", "name": "取消待付款订单 → 订单状态变更", "duration": 12.715, "error": "", "screenshot": ""}], "generated": "2026-12-13 17:42:14"};
+const SYSTEM = {"base": "https://oms-order-system-96359.app.workbuddy.host", "code": "MAEZ3IJ6OF"};
+let current = null;
+
+function sysUrl(entry){ return SYSTEM.base + entry + '?sharecode=' + encodeURIComponent(SYSTEM.code); }
+
+function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function initButtons(){
+  document.getElementById('run-grid').innerHTML =
+    MODULES.map(m => '<button class="run-btn" data-mod="' + esc(m.name) + '"><b>' + esc(m.name) +
+      '</b><small>进入 ' + esc(m.entry) + ' 界面 · ' + esc(m.file) + '</small></button>').join('') +
+    '<button class="run-btn all active" data-mod=""><b>全部模块</b><small>查看所有用例</small></button>';
+  document.querySelectorAll('.run-btn').forEach(b =>
+    b.addEventListener('click', () => filter(b.dataset.mod)));
+}
+
+function initEntries(){
+  document.getElementById('sys-host').textContent = SYSTEM.base;
+  document.getElementById('entries').innerHTML =
+    '<a class="main" href="' + esc(sysUrl('/')) + '" target="_blank">打开系统首页 ↗</a>' +
+    MODULES.map(m => '<a href="' + esc(sysUrl(m.entry)) + '" target="_blank">' +
+      esc(m.name) + ' · ' + esc(m.entry) + ' ↗</a>').join('');
+}
+
+function filter(mod){
+  current = mod || null;
+  document.querySelectorAll('.run-btn').forEach(b =>
+    b.classList.toggle('active', (b.dataset.mod || '') === (mod || '')));
+  const tip = document.getElementById('filter-tip');
+  if(mod){
+    const m = MODULES.find(x => x.name === mod);
+    tip.innerHTML = '正在查看【' + esc(mod) + '】的执行结果' + (m ? '（测试界面：' + esc(m.entry) + '）' : '') +
+      ' · 点击"全部模块"返回' +
+      (m ? ' · <a href="' + esc(sysUrl(m.entry)) + '" target="_blank">打开该模块被测界面 ↗</a>' : '');
+    tip.classList.add('show');
+  }else{
+    tip.classList.remove('show');
+  }
+  render();
+}
+
+function render(){
+  const d = DATA;
+  document.getElementById('c-total').textContent = d.total;
+  document.getElementById('c-pass').textContent = d.passed;
+  document.getElementById('c-fail').textContent = d.failed;
+  document.getElementById('c-rate').textContent = d.rate + '%';
+  const mods = d.modules.filter(m => !current || m.name === current);
+  document.getElementById('mods').innerHTML = mods.map(m => {
+    const rate = m.total ? Math.round(m.passed / m.total * 100) : 0;
+    return '<div class="mod"><div class="mod-head"><span class="mod-name">' + esc(m.name) +
+      '</span><span class="mod-meta">' + m.passed + '/' + m.total + ' · ' + rate + '%</span></div>' +
+      '<div class="bar"><div class="bar-fill" style="width:' + rate + '%"></div></div></div>';
+  }).join('');
+  const cases = d.cases.filter(c => !current || c.module === current);
+  document.getElementById('cases').innerHTML = cases.map(c => {
+    const cls = c.status === 'passed' ? 'ok' : (c.status === 'skipped' ? 'skip' : 'bad');
+    const label = c.status === 'passed' ? '通过' : c.status === 'skipped' ? '跳过' : '失败';
+    let note = c.error ? '<div class="err">' + esc(c.error) + '</div>' : '';
+    return '<tr><td><span class="badge ' + cls + '">' + label + '</span></td><td class="mod-col">' +
+      esc(c.module) + '</td><td>' + esc(c.name) + '</td><td>' + c.duration.toFixed(2) +
+      ' 秒</td><td>' + note + '</td></tr>';
+  }).join('');
+}
+
+// Allure 子页面需携带当前分享码才能访问
+(function(){
+  var m = location.search.match(/[?&]sharecode=([^&]+)/);
+  if(m){
+    var code = decodeURIComponent(m[1]);
+    document.getElementById('allure-link').href =
+      'allure-report/index.html?sharecode=' + encodeURIComponent(code);
+  }
+})();
+initButtons();
+initEntries();
+render();
+</script></body></html>

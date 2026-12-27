@@ -1,0 +1,7 @@
+# Selenium + PO 自动化测试依赖
+selenium>=4.20
+pytest>=7.0
+allure-pytest>=2.13
+PyYAML>=6.0
+openpyxl>=3.1
+pytest-html>=4.0

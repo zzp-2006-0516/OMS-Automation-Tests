@@ -1,0 +1,17 @@
+# 注册测试数据（数据驱动）
+cases:
+  - name: "合法信息注册成功"
+    username: "auto_register_ok"
+    password: "pass123456"
+    confirm: "pass123456"
+    expect: "success"
+  - name: "两次密码不一致"
+    username: "auto_register_mis"
+    password: "pass123456"
+    confirm: "other12345"
+    expect: "form_error"
+  - name: "密码过短"
+    username: "auto_register_short"
+    password: "12345"
+    confirm: "12345"
+    expect: "form_error"

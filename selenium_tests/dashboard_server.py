@@ -13,6 +13,8 @@
   GET  /api/status           运行状态 + 实时日志
   POST /api/run              启动指定模块（或 all）的测试
   POST /api/stop             中途终止正在运行的测试进程
+  GET  /api/mail/status      邮件通知配置诊断（脱敏，不含授权码）
+  POST /api/mail             立即发送一次测试报告邮件
   GET  /allure-report/...    Allure 报告静态资源
   GET  /allure-results/...   附件（失败截图等）
 
@@ -51,6 +53,7 @@ _state = {
     "proc": None,         # 当前 pytest 子进程
     "stop_requested": False,
     "stopping": False,
+    "mail": None,         # 最近一次邮件通知结果 {ok, message}
 }
 
 
@@ -87,6 +90,21 @@ def _generate_report():
         run.generate_report()
     except Exception as e:  # 报告失败不影响测试退出码
         _log(f"[报告生成失败] {e}")
+
+
+def _send_mail_notice():
+    """测试结束后发送中文报告邮件；未配置或发送失败都只记录日志，不影响测试。
+
+    与 GitHub Actions / Jenkins 的邮件步骤复用同一份 common/report_mailer.py，
+    配置来自环境变量或 selenium_tests/mail_config.local.json（不进 git）。
+    """
+    try:
+        from common import report_mailer
+        ok, info = report_mailer.send()
+    except Exception as e:
+        ok, info = False, f"通知跳过（不影响测试结果）：{e}"
+    _log(f">>> [邮件通知] {info}")
+    return {"ok": bool(ok), "message": info}
 
 
 def _execute(keys, delay=0.0):
@@ -163,12 +181,15 @@ def _execute(keys, delay=0.0):
         _log(">>> 测试已由用户手动停止（中途终止）")
     _log(f">>> 测试结束，退出码 {code}，正在生成可视化报告 …")
     _generate_report()
+    # 「测试 → 报告 → 邮件」闭环：与云端 CI 使用同一套邮件逻辑
+    mail = _send_mail_notice()
     with _state_lock:
         if _state["job"]:
             _state["job"]["finished"] = datetime.now().strftime("%H:%M:%S")
             _state["job"]["returncode"] = code
         _state["running"] = False
         _state["stopping"] = False
+        _state["mail"] = mail
     _log(">>> 报告已更新，可刷新页面查看最新结果")
 
 
@@ -246,12 +267,17 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/results":
                 self._send(200, report_viewer.collect_data())
                 return
+            if path == "/api/mail/status":
+                from common import report_mailer
+                self._send(200, report_mailer.mail_status())
+                return
             if path == "/api/status":
                 with _state_lock:
                     self._send(200, {"running": _state["running"],
                                      "job": _state["job"],
                                      "stopping": _state["stopping"],
                                      "stop_requested": _state["stop_requested"],
+                                     "mail": _state["mail"],
                                      "log": list(_state["log"])})
                 return
             # 静态文件：Allure 报告与结果附件
@@ -283,6 +309,19 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/stop":
             stopped, message = _stop_current()
             self._send(200, {"stopped": stopped, "message": message})
+            return
+        if parsed.path == "/api/mail":
+            # 手动补发：不受是否有测试运行影响，未配置时给出明确缺失项
+            try:
+                from common import report_mailer
+                ok, info = report_mailer.send()
+                result = {"ok": bool(ok), "message": info}
+                with _state_lock:
+                    _state["mail"] = result
+                _log(f">>> [邮件通知·手动] {info}")
+            except Exception as e:
+                result = {"ok": False, "message": f"通知跳过：{e}"}
+            self._send(200, result)
             return
         if parsed.path != "/api/run":
             self._send(404, {"error": "未知接口"})

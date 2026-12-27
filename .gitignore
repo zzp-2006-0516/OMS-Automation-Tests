@@ -28,6 +28,8 @@ backend/oms.db
 backend/*.db
 selenium_tests/logs/
 selenium_tests/reports/
+# 本机 SMTP 凭据（含授权码），绝不入库
+selenium_tests/mail_config.local.json
 **/allure-results/
 **/allure-report/
 **/screenshots/

@@ -1,8 +1,9 @@
 """持续集成测试报告邮件通知（纯标准库，无新增依赖）。
 
 设计目标：
-  1. 与 CI 解耦：仅依赖环境变量，本地 / GitHub Actions / Jenkins 三处复用同一份代码；
-  2. Credentials 不落盘：SMTP 授权码、收件人全部来自环境变量或 CI Secrets；
+  1. 与 CI 解耦：环境变量优先，其次本机 mail_config.local.json（不进 git），
+     本地 / GitHub Actions / Jenkins 三处复用同一份代码；
+  2. Credentials 不进仓库：SMTP 授权码来自环境变量、CI Secrets 或被 .gitignore 排除的本机配置；
   3. 安全降级：未配置 SMTP 时打印提示并跳过，绝不阻断构建或测试主流程；
   4. 中文可读：正文为内联样式 HTML，汇总 + 模块分布 + 失败明细 + 报告入口，
      并附上自包含的中文可视化看板 dashboard.html 作为附件。
@@ -22,6 +23,11 @@
   DASHBOARD_URL       看板地址
   MAIL_DRY_RUN        1 = 只生成 HTML 预览不发送
   MAIL_PREVIEW        预览文件路径，默认 reports/mail-preview.html
+
+本机配置文件（可选，已被 .gitignore 排除）：
+  selenium_tests/mail_config.local.json
+  {"SMTP_HOST":"smtp.qq.com","SMTP_PORT":"465","SMTP_USER":"你的QQ号@qq.com",
+   "SMTP_PASSWORD":"16位授权码","MAIL_TO":"收件人@qq.com"}
 """
 import html
 import json
@@ -242,18 +248,60 @@ def build_plain(stats, ctx):
 
 
 # ---------------------------------------------------------------- 发送
+LOCAL_CONFIG = ROOT / "mail_config.local.json"
+
+
+def _local_cfg():
+    """读取本机邮件配置（不进 git）；任何异常都退化为未配置。"""
+    try:
+        if LOCAL_CONFIG.exists():
+            d = json.loads(LOCAL_CONFIG.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                return {str(k).upper(): str(v).strip() for k, v in d.items() if v is not None}
+    except Exception:
+        pass
+    return {}
+
+
+def _env(name, local, default=""):
+    """环境变量优先，其次本机配置文件，最后默认值。"""
+    v = os.environ.get(name)
+    if v is None or not str(v).strip():
+        v = local.get(name, default)
+    return str(v).strip()
+
+
 def _cfg():
+    local = _local_cfg()
     return {
-        "host": os.environ.get("SMTP_HOST", "").strip(),
-        "port": int(os.environ.get("SMTP_PORT", "465") or 465),
-        "user": os.environ.get("SMTP_USER", "").strip(),
-        "password": os.environ.get("SMTP_PASSWORD", "").strip(),
-        "ssl": os.environ.get("SMTP_SSL", "1") not in ("0", "false", "False"),
-        "starttls": os.environ.get("SMTP_STARTTLS", "0") in ("1", "true", "True"),
-        "mail_from": os.environ.get("MAIL_FROM", "").strip(),
-        "recipients": [x.strip() for x in os.environ.get("MAIL_TO", "").split(",") if x.strip()],
-        "prefix": os.environ.get("MAIL_SUBJECT_PREFIX", "商品订单管理系统 · 自动化测试报告"),
+        "host": _env("SMTP_HOST", local),
+        "port": int(_env("SMTP_PORT", local, "465") or 465),
+        "user": _env("SMTP_USER", local),
+        "password": _env("SMTP_PASSWORD", local),
+        "ssl": _env("SMTP_SSL", local, "1") not in ("0", "false", "False"),
+        "starttls": _env("SMTP_STARTTLS", local, "0") in ("1", "true", "True"),
+        "mail_from": _env("MAIL_FROM", local),
+        "recipients": [x.strip() for x in _env("MAIL_TO", local).split(",") if x.strip()],
+        "prefix": _env("MAIL_SUBJECT_PREFIX", local, "商品订单管理系统 · 自动化测试报告"),
         "dry_run": os.environ.get("MAIL_DRY_RUN", "0") in ("1", "true", "True"),
+    }
+
+
+def mail_status():
+    """供看板展示的配置诊断：只返回脱敏信息，绝不返回授权码。"""
+    c = _cfg()
+    miss = _missing(c)
+    env_hit = any(os.environ.get(k) for k in
+                  ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_TO"))
+    return {
+        "configured": not miss and os.environ.get("MAIL_ENABLED", "auto") != "0",
+        "missing": miss,
+        "host": c["host"],
+        "user": c["user"],
+        "to": c["recipients"],
+        "source": "环境变量" if env_hit else ("本机配置文件" if _local_cfg() else "无"),
+        "dry_run": c["dry_run"],
+        "disabled": os.environ.get("MAIL_ENABLED", "auto") == "0",
     }
 
 

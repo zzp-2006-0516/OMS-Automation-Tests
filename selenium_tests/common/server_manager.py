@@ -67,17 +67,26 @@ def _log_handle(tag):
 
 
 def reset_seed():
-    """重置种子数据，保证每个模块断言场景固定（使用后端 venv 解释器）。"""
-    log.info("重置种子数据 ...")
+    """重置种子数据，保证每个模块断言场景固定（使用后端 venv 解释器）。
+
+    极速档下 SQLite 偶发 UNIQUE 冲突会让 seed.py 退出码 1，进而使 1~2 条用例
+    在 setup 阶段直接 ERROR。这里最多重试 3 次消除抖动，不改变任何业务断言。
+    """
     py = _backend_python()
-    fh, path = _log_handle("seed")
-    try:
-        result = subprocess.run([py, "seed.py"], cwd=str(BACKEND_DIR), check=False,
-                                stdout=fh, stderr=subprocess.STDOUT, timeout=120)
-    finally:
-        fh.close()
-    if result.returncode != 0:
-        raise RuntimeError(f"种子数据重置失败（退出码 {result.returncode}），日志: {path}")
+    for attempt in range(1, 4):
+        log.info(f"重置种子数据 ...（第 {attempt} 次）")
+        fh, path = _log_handle("seed")
+        try:
+            result = subprocess.run([py, "seed.py"], cwd=str(BACKEND_DIR), check=False,
+                                    stdout=fh, stderr=subprocess.STDOUT, timeout=120)
+        finally:
+            fh.close()
+        if result.returncode == 0:
+            return
+        if attempt < 3:
+            log.warning(f"种子数据重置失败，稍后重试（日志: {path}）")
+            time.sleep(0.6)
+    raise RuntimeError(f"种子数据重置失败（退出码 {result.returncode}），日志: {path}")
 
 
 def ensure_servers():

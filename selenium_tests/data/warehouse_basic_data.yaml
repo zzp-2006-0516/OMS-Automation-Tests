@@ -1,0 +1,101 @@
+# 模块 10：仓位/基础信息管理与报表分析 - 数据驱动用例
+# design_method 标注用例设计方法（等价类 / 边界值 / 异常场景 / 场景法），便于答辩与报告追溯
+# expect: success=应新增成功并可查询到；reject=应被前端或后端校验拦截；clamped=非法输入被组件约束
+
+warehouse_basic_cases:
+  - case_id: BASIC-EC-01
+    design_method: 等价类-有效
+    name: 完整合法信息新增仓位
+    code: WH101
+    name_value: 自动化测试仓A
+    location: 上海市浦东新区
+    capacity: 500
+    expect: success
+  - case_id: BASIC-EC-02
+    design_method: 等价类-有效
+    name: 最小必填集新增仓位
+    code: WH102
+    name_value: 最小集仓库
+    location: ""
+    capacity: 0
+    expect: success
+  - case_id: BASIC-EC-03
+    design_method: 等价类-无效
+    name: 异常-仓库编码重复
+    code: WH001
+    name_value: 重复编码仓
+    location: ""
+    capacity: 100
+    expect: reject
+  - case_id: BASIC-EC-04
+    design_method: 等价类-无效
+    name: 异常-仓库名称为空
+    code: WH103
+    name_value: ""
+    location: ""
+    capacity: 100
+    expect: reject
+  - case_id: BASIC-BV-01
+    design_method: 边界值-容量下界
+    name: 容量=0（合法下界）
+    code: WH104
+    name_value: 零容量仓
+    location: ""
+    capacity: 0
+    expect: success
+  - case_id: BASIC-BV-02
+    design_method: 边界值-容量下界+1
+    name: 容量=1（下界+1）
+    code: WH105
+    name_value: 单件容量仓
+    location: ""
+    capacity: 1
+    expect: success
+  - case_id: BASIC-BV-03
+    design_method: 边界值-容量较大值
+    name: 容量=999999（较大值）
+    code: WH106
+    name_value: 超大容量仓
+    location: ""
+    capacity: 999999
+    expect: success
+  - case_id: BASIC-BV-04
+    design_method: 边界值-编码长度下界
+    name: 编码长度=1（合法下界）
+    code: A
+    name_value: 单字符编码仓
+    location: ""
+    capacity: 10
+    expect: success
+  - case_id: BASIC-BV-05
+    design_method: 边界值-编码长度上界
+    name: 编码长度=30（合法上界）
+    code: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+    name_value: 三十位编码仓
+    location: ""
+    capacity: 10
+    expect: success
+  - case_id: BASIC-BV-06
+    design_method: 边界值-编码长度上界+1
+    name: 异常-编码长度=31（上界+1）
+    code: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+    name_value: 三十一位编码仓
+    location: ""
+    capacity: 10
+    expect: reject
+  - case_id: BASIC-EX-01
+    design_method: 异常场景
+    name: 异常-仓库编码为空
+    code: ""
+    name_value: 空编码仓
+    location: ""
+    capacity: 100
+    expect: reject
+  - case_id: BASIC-EX-02
+    design_method: 异常场景
+    name: 异常-容量为非法负数
+    code: WH107
+    name_value: 负容量仓
+    location: ""
+    capacity: -1
+    expect: clamped

@@ -22,6 +22,7 @@ MODULES = [
     {"key": "7", "name": "仓储入库管理模块", "file": "test_07_inbound.py", "entry": "/admin/inbound"},
     {"key": "8", "name": "仓储出库管理模块", "file": "test_08_outbound.py", "entry": "/admin/outbound"},
     {"key": "9", "name": "仓储库存/仓库/报表模块", "file": "test_09_inventory.py", "entry": "/admin/inventory"},
+    {"key": "10", "name": "仓位/基础信息与报表分析模块", "file": "test_10_warehouse_basic.py", "entry": "/admin/warehouses"},
 ]
 
 

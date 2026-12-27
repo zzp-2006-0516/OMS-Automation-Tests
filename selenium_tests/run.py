@@ -26,6 +26,7 @@ MODULES = {
     "7": ("test_07_inbound.py", "仓储-入库管理模块"),
     "8": ("test_08_outbound.py", "仓储-出库管理模块"),
     "9": ("test_09_inventory.py", "仓储-库存/仓库/报表模块"),
+    "10": ("test_10_warehouse_basic.py", "仓储-仓位/基础信息与报表分析模块"),
 }
 
 

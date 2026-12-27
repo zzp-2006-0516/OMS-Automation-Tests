@@ -34,6 +34,7 @@ import json
 import os
 import smtplib
 import sys
+import zipfile
 from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -316,6 +317,42 @@ def _missing(c):
     return miss
 
 
+def _zip_allure():
+    """把中文 Allure 报告打包为 zip 附件；保持相对目录，解压后可直接打开 index.html。"""
+    src = REPORTS / "allure-report"
+    if not (src / "index.html").exists():
+        return None
+    out = REPORTS / "Allure中文详细报告.zip"
+    try:
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+            for f in sorted(src.rglob("*")):
+                if f.is_file():
+                    z.write(f, f.relative_to(src.parent))
+        # 超过 20MB 不作为附件，避免被邮箱拒收
+        return out if out.stat().st_size <= 20 * 1024 * 1024 else None
+    except Exception:
+        return None
+
+
+def _attachments(msg, body):
+    """测试结束后随邮件自动送达的报告文件，返回附件名清单。"""
+    names = []
+    msg.add_attachment(body.encode("utf-8"), maintype="text", subtype="html",
+                       filename="自动化测试报告.html")
+    names.append("自动化测试报告.html")
+    dash = REPORTS / "dashboard.html"
+    if dash.exists():
+        msg.add_attachment(dash.read_bytes(), maintype="text", subtype="html",
+                           filename="自动化测试可视化看板.html")
+        names.append("自动化测试可视化看板.html")
+    z = _zip_allure()
+    if z:
+        msg.add_attachment(z.read_bytes(), maintype="application", subtype="zip",
+                           filename=z.name)
+        names.append(z.name)
+    return names
+
+
 def send(stats=None, ctx=None):
     """发送报告邮件。返回 (ok: bool, message: str)。任何异常都不向上抛出。"""
     try:
@@ -348,11 +385,8 @@ def send(stats=None, ctx=None):
         msg.set_content(build_plain(stats, ctx))
         msg.add_alternative(body, subtype="html")
 
-        dash = REPORTS / "dashboard.html"
-        if dash.exists():
-            msg.add_attachment(dash.read_bytes(), maintype="text", subtype="html",
-                               filename="自动化测试可视化看板.html")
-            print(f"[邮件] 附加看板附件：{dash.name}")
+        attached = _attachments(msg, body)
+        print(f"[邮件] 自动附带报告文件 {len(attached)} 个：" + "、".join(attached))
 
         if c["ssl"]:
             server = smtplib.SMTP_SSL(c["host"], c["port"], timeout=30)
@@ -363,7 +397,8 @@ def send(stats=None, ctx=None):
         with server:
             server.login(c["user"], c["password"])
             server.send_message(msg)
-        return True, f"报告邮件已发送至 {', '.join(c['recipients'])}（主题：{subject}）"
+        return True, (f"报告邮件已发送至 {', '.join(c['recipients'])}"
+                     f"（主题：{subject}；自动附带 {len(attached)} 个文件：{'、'.join(attached)}）")
     except Exception as e:
         return False, f"邮件发送失败（不影响构建）：{type(e).__name__}: {e}"
 

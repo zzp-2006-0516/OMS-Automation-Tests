@@ -14,7 +14,7 @@
   POST /api/run              启动指定模块（或 all）的测试
   POST /api/stop             中途终止正在运行的测试进程
   GET  /api/mail/status      邮件通知配置诊断（脱敏，不含授权码）
-  POST /api/mail             立即发送一次测试报告邮件
+  POST /api/mail             内部/命令行补发入口（看板不暴露按钮）
   GET  /allure-report/...    Allure 报告静态资源
   GET  /allure-results/...   附件（失败截图等）
 

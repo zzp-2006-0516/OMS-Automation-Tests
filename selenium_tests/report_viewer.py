@@ -143,10 +143,6 @@ pre.log.show{display:block}
  border:1px solid #c62828;background:#c62828;color:#fff;cursor:pointer;transition:.15s}
 .stop-btn:hover:not(:disabled){background:#a61c1c;border-color:#a61c1c}
 .stop-btn:disabled{opacity:.45;cursor:not-allowed;background:#e57373;border-color:#e57373}
-.mail-btn{font-family:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:7px;
- border:1px solid #1565c0;background:#fff;color:#1565c0;cursor:pointer;transition:.15s}
-.mail-btn:hover:not(:disabled){background:#e8f1fd}
-.mail-btn:disabled{opacity:.5;cursor:wait}
 .mail-tip{font-size:12px;color:#7b8794}
 .mail-tip.ok{color:#2e7d32}.mail-tip.bad{color:#c62828}
 .tools a:hover{text-decoration:underline}
@@ -166,7 +162,7 @@ a{color:#1565c0;text-decoration:none}
 </style></head><body>
 <div class="wrap">
   <h1>自动化测试可视化看板</h1>
-  <div class="sub">Selenium + PO 模式 · 数据驱动 · 结果生成时间 <span id="generated">__GENERATED__</span><span class="ver">v4 · 自动报告 + 邮件通知</span></div>
+  <div class="sub">Selenium + PO 模式 · 数据驱动 · 结果生成时间 <span id="generated">__GENERATED__</span><span class="ver">v4 · 测试结束自动发送报告文件</span></div>
 
   <div class="panel">
     <div class="panel-head">
@@ -193,7 +189,6 @@ a{color:#1565c0;text-decoration:none}
       <span class="speed-hint">控制浏览器每次点击/输入后的停顿时间</span>
       <label class="auto-open"><input type="checkbox" id="auto-open" checked>完成后自动打开详细报告</label>
       <button class="stop-btn" id="stop-btn" disabled>■ 中途停止</button>
-      <button class="mail-btn" id="mail-btn" type="button">✉ 发送测试报告邮件</button>
       <span class="mail-tip" id="mail-tip">正在检测邮件配置…</span>
     </div>
     <div class="run-grid" id="run-grid"></div>
@@ -365,7 +360,7 @@ async function loadMailStatus(){
     const s = await r.json();
     if(s.configured){
       tip.className = 'mail-tip ok';
-      tip.textContent = '✉ 已配置（' + esc(s.source) + ' → ' + esc(s.to.join(',')) + '），测试结束自动发信';
+      tip.textContent = '✉ 测试结束自动发送报告文件到 ' + esc(s.to.join(',')) + '（' + esc(s.source) + '）';
     }else{
       tip.className = 'mail-tip bad';
       tip.textContent = '✉ 未启用：缺少 ' + esc(s.missing.join('、')) + '（填 mail_config.local.json 即可）';
@@ -374,21 +369,6 @@ async function loadMailStatus(){
     tip.className = 'mail-tip';
     tip.textContent = '✉ 邮件配置状态不可用（本地服务未连接）';
   }
-}
-
-async function sendMail(){
-  const btn = document.getElementById('mail-btn');
-  btn.disabled = true;
-  setStatus('正在发送测试报告邮件…', 'running');
-  try{
-    const r = await fetch(API + '/api/mail', {method:'POST'});
-    const d = await r.json();
-    setStatus('[邮件] ' + (d.message || ''), d.ok ? 'done' : 'error');
-  }catch(e){
-    setStatus('邮件请求失败：' + e.message, 'error');
-  }
-  btn.disabled = false;
-  await loadMailStatus();
 }
 
 async function refresh(){
@@ -436,7 +416,7 @@ function watchStatus(){
         const cls = job.returncode === -2 || s.stop_requested ? 'stopped'
           : (job.returncode === 0 ? 'done' : 'error');
         const mailPrefix = s.mail && s.mail.message
-          ? (s.mail.ok ? '✓ 邮件已发送 · ' : '⚠ 邮件未发送（详见日志）· ') : '';
+          ? (s.mail.ok ? '✓ 报告文件已自动发送 · ' : '⚠ 报告文件未发送（详见日志）· ') : '';
         const text = cls === 'stopped'
           ? mailPrefix + '已手动停止（中途终止）· ' + (job.finished || '') + '，已生成当前结果'
           : mailPrefix + '测试结束（退出码 ' + job.returncode + '）· ' + (job.finished || '') + '，统计已刷新';
@@ -483,7 +463,6 @@ async function run(mods){
   render(DATA);
   initButtons();
   document.getElementById('stop-btn').addEventListener('click', stopRun);
-  document.getElementById('mail-btn').addEventListener('click', sendMail);
   document.getElementById('allure-link').addEventListener('click', openAllure);
   document.getElementById('allure-close').addEventListener('click', closeAllure);
   document.getElementById('allure-modal').addEventListener('click', e => {

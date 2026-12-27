@@ -13,7 +13,9 @@ class GoodsListPage(LayoutMixin, BasePage):
         return self
 
     def search_by_name(self, name):
-        self.type_text("goods-list-name-input", name)
+        # 用 JS 设置并派发 input/change 事件：云端 CI 的 headless Chrome 下
+        # send_keys 未必同步到 Vue 的 v-model（后端会收到 name= 的空参数）。
+        self.set_input("goods-list-name-input", name)
         # 记录点击前的列表快照，用于判断异步刷新是否已完成
         before = [e.text.strip() for e in self.driver.find_elements(
             By.CSS_SELECTOR, '[data-testid^="goods-list-name-"]')]

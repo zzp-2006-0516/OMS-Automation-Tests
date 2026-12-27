@@ -2,7 +2,11 @@
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import (
+    TimeoutException,
+    ElementClickInterceptedException,
+    ElementNotInteractableException,
+)
 
 from config.config import EXPLICIT_WAIT, SCREENSHOT_DIR, STEP_DELAY
 from common.logger import log
@@ -37,8 +41,22 @@ class BasePage:
     def click(self, testid, timeout=None):
         el = self.find_el(*self.by_testid(testid), timeout=timeout) if timeout else self.find(testid)
         self._clickable(el)
-        el.click()
+        try:
+            el.click()
+        except (ElementClickInterceptedException, ElementNotInteractableException) as e:
+            # 云端 CI 的 headless Chrome 下，遮罩/滚动会让原生点击被拦截；
+            # 改用 JS 点击派发真实 click 事件，保证 Element Plus 的 @click 生效。
+            log.warning(f"原生点击被拦截，改用 JS 点击: {testid} ({type(e).__name__})")
+            self.driver.execute_script("arguments[0].click()", el)
         log.info(f"点击元素: {testid}")
+        self._pause()
+        return el
+
+    def js_click(self, testid):
+        """直接用 JS 点击（用于原生点击后交互未生效的兜底重试）。"""
+        el = self.find(testid)
+        self.driver.execute_script("arguments[0].click()", el)
+        log.info(f"JS点击元素: {testid}")
         self._pause()
         return el
 
@@ -63,6 +81,8 @@ class BasePage:
         对 v-model.number 等受控输入框比 clear()+send_keys 更可靠：
         clear() 后 Vue 可能把空串重置为默认值，导致 send_keys('0') 变成 '10'。
         """
+        # 先等待元素出现，避免页面/路由未渲染完成时 JS 直接返回 false 静默失败
+        self.find(testid)
         js = """
         var el = document.querySelector('[data-testid="%s"]');
         if (!el) return false;
